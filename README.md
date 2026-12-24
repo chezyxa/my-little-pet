@@ -49,7 +49,7 @@ Changes apply at once. The menu keeps the quick actions.
 - **Quiet mode**: the pet goes to sleep in its house and ignores events. It can turn on by itself while any app is listening to the microphone.
 - **Activity**, **Sounds** (off by default), **Remind me to take breaks** (yawns after 50 minutes of work), **Launch at login** (macOS 13+).
 - Reacts to headphones, browser downloads and the Trash. The yard changes with the seasons.
-- **Collection**: the pet brings home finds from fishing and from digging in the Trash (only pretend, files are never touched). Different finds unlock a lantern, a bench, a mailbox and a snail for the yard. See **Settings > Collection**.
+- **Collection**: 78 finds to bring home, see below.
 
 The pet only learns the bare fact: the microphone is busy, sound goes to headphones, a download has finished, how many items are in the Trash. It never gets the sound itself or any file names.
 
@@ -100,6 +100,26 @@ Characters from other people's games and films are not accepted.
 cargo run -- --check examples/costumes/frog.txt
 cargo run -- --preview examples/costumes/frog.txt frog.bmp
 ```
+
+## Collection
+
+The pet brings finds home from 13 places, six from each. All of it is pretend: files are never touched.
+
+| Place | How to get there |
+|---|---|
+| Pond, Night pond | fishing by day, and between 20:00 and 6:00 |
+| Trash | digging in the Trash |
+| Mine, Beach, Camp, Workshop, Studio, Post office, Stage, Trail | the pet's scenes on a terminal, browser, calendar, code editor, graphics, mail or chat, and music app, and on Finder; some little scenes lead there too |
+| Arcade | game scenes, most often while a game is running |
+| Garden | watering the flower, and a few little scenes |
+
+- **Rarity**: every set has two common finds, an uncommon, a rare, an epic and a legendary one (30, 30, 22, 11, 5 and 2 in 100).
+- **Lucky place**: a different one every day. It gives finds more often, and rare, epic and legendary ones are twice as likely.
+- **Repeats** make the missing finds of that place likelier, so every set can be finished, usually in about 30 finds.
+- A place (except fishing and the flower) rests for 10 minutes after a find.
+- **Rewards** for the finished house: a lantern at 2 different finds, a bench at 5, a mailbox at 8, a snail at 10, a weathervane at 24, a golden one at 48 and a crown on the roof at 78.
+
+Progress is in **Settings > Collection** and is stored in `home.txt`.
 
 ## Privacy
 

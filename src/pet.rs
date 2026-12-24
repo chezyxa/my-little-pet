@@ -1,5 +1,6 @@
 //! The pet's brain and physics. This module knows nothing about macOS: world in, state and effects out.
 
+use crate::finds::Spot;
 use crate::bits::{self, Bit};
 use crate::places::{self, Place};
 use crate::character::{Character, Whim};
@@ -410,7 +411,7 @@ impl Pet {
         self.dur = dur;
         self.emit = 0.0;
         if act == Act::Fish {
-            self.chore.catch = crate::finds::roll(&mut self.rng, false);
+            self.bite();
         }
         if act.grounded() && !matches!(act, Act::Walk | Act::Run | Act::Skate) {
             self.next = Next::Decide;
@@ -1003,6 +1004,7 @@ impl Pet {
         self.update_look(w, dt);
         self.react(w);
         self.mind_cursor(w, dt);
+        self.look_around(w);
 
         match self.act {
             Act::Held => self.y = self.y.min(w.nearest_screen(self.x, self.y).y1 + 20.0),
@@ -1173,13 +1175,21 @@ impl Pet {
             _ => {}
         }
         if self.t >= self.dur {
+            let spot = match self.act {
+                Act::Trash => Some(Spot::Trash),
+                Act::Place(p) => Some(Spot::of_place(p)),
+                Act::Bit(b) => Spot::of_bit(b),
+                _ => None,
+            };
+            if spot.is_some_and(|s| self.forage(s)) {
+                return;
+            }
             match self.act {
                 Act::Gift | Act::Snowman => {
                     self.puff(Kind::Confetti(0), 10, 110.0);
                     self.set(Act::Hop, 1.2);
                 }
                 Act::Fish => self.show_find(),
-                Act::Trash => self.dig_up(),
                 Act::Build | Act::Plant | Act::Water => self.finish_chore(),
                 Act::Idle => self.decide(w),
                 _ => {
@@ -1753,7 +1763,8 @@ mod tests {
             }
         }
         assert!(at.is_some_and(|x| x >= 206.0 + 120.0), "{at:?}");
-        assert_eq!(p.act, Act::Idle);
+        // It may have found something there.
+        assert!(matches!(p.act, Act::Idle | Act::Show), "{:?}", p.act);
     }
 
     #[test]

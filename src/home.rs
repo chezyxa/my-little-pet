@@ -50,6 +50,8 @@ pub fn festive(month: u32, day: u32) -> bool {
 pub const PORCH: [(&str, usize); 4] = [("lantern", 2), ("bench", 5), ("mailbox", 8), ("snail", 10)];
 /// Width of the lantern, bench and mailbox, each including the ones before it.
 const PORCH_W: [f64; 3] = [10.0, 34.0, 46.0];
+/// What the roof of the finished house gets for a growing collection.
+pub const CREST: [(&str, usize); 3] = [("weathervane", 24), ("golden weathervane", 48), ("crown on the roof", finds::ALL.len())];
 
 /// What the pet has managed to do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +106,9 @@ pub struct Nest {
     pub snail: Option<f64>,
     /// The rarest finds by the house.
     pub decor: [Option<usize>; 3],
+    /// How many of `CREST` have been earned.
+    pub crest: u8,
+    pub bag: finds::Bag,
 }
 
 impl Nest {
@@ -122,6 +127,7 @@ pub struct Home {
     grown: i64,
     watered: i64,
     found: Vec<u32>,
+    dry: [u8; 13],
 }
 
 impl Home {
@@ -147,6 +153,7 @@ impl Home {
             grown: 0,
             watered: 0,
             found: vec![0; finds::ALL.len()],
+            dry: [0; 13],
         };
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             let Some(n) = v.trim().parse::<i64>().ok().filter(|n| *n >= 0) else { continue };
@@ -159,6 +166,9 @@ impl Home {
                 k => {
                     if let Some(i) = k.strip_prefix("find.").and_then(|k| finds::ALL.iter().position(|x| x.key == k)) {
                         h.found[i] = n.min(999_999) as u32;
+                    }
+                    if let Some(i) = k.strip_prefix("dry.").and_then(|k| k.parse::<usize>().ok()).filter(|i| *i < h.dry.len()) {
+                        h.dry[i] = n.min(255) as u8;
                     }
                 }
             }
@@ -173,6 +183,9 @@ impl Home {
         }
         for (x, n) in finds::ALL.iter().zip(&self.found).filter(|x| *x.1 > 0) {
             s += &format!("find.{}={n}\n", x.key);
+        }
+        for (i, n) in self.dry.iter().enumerate().filter(|x| *x.1 > 0) {
+            s += &format!("dry.{i}={n}\n");
         }
         s
     }
@@ -221,7 +234,11 @@ impl Home {
                 self.grown = self.age(now);
                 self.watered = now;
             }
-            Event::Found(i) if i < self.found.len() => self.found[i] = self.found[i].saturating_add(1),
+            Event::Found(i) if i < self.found.len() => {
+                let dry = &mut self.dry[finds::spot(i) as usize];
+                *dry = if self.found[i] == 0 { 0 } else { dry.saturating_add(1) };
+                self.found[i] = self.found[i].saturating_add(1);
+            }
             _ => return,
         }
         self.dirty = true;
@@ -258,9 +275,14 @@ impl Home {
         self.found.iter().filter(|n| **n > 0).count()
     }
 
+    pub fn bag(&self) -> finds::Bag {
+        let known = self.found.iter().enumerate().filter(|x| *x.1 > 0).fold(0, |b, (i, _)| b | 1 << i);
+        finds::Bag { known, dry: self.dry }
+    }
+
     fn decor(&self) -> [Option<usize>; 3] {
         let mut ids: Vec<usize> = (0..self.found.len()).filter(|&i| self.found[i] > 0).collect();
-        ids.sort_by_key(|&i| std::cmp::Reverse(finds::ALL[i].rarity));
+        ids.sort_by_key(|&i| std::cmp::Reverse(finds::rarity(i)));
         [0, 1, 2].map(|k| ids.get(k).copied())
     }
 
@@ -289,6 +311,8 @@ impl Home {
             look: self.look(now),
             water: self.planted.is_some() && self.dry(now) >= THIRSTY,
             decor: self.decor(),
+            crest: if done { CREST.iter().filter(|c| n >= c.1).count() as u8 } else { 0 },
+            bag: self.bag(),
         }
     }
 }
@@ -427,7 +451,7 @@ mod tests {
         for i in [0, 1, 2, finds::ALL.len() - 1] {
             h.apply(Event::Found(i), T0);
         }
-        assert_eq!(h.nest(&World::default(), 3.0, T0).decor, [Some(finds::ALL.len() - 1), Some(0), Some(1)]);
+        assert_eq!(h.nest(&World::default(), 3.0, T0).decor, [Some(finds::ALL.len() - 1), Some(2), Some(0)]);
         h.apply(Event::Found(999), T0);
         assert_eq!(h.distinct(), 4);
     }
@@ -440,11 +464,13 @@ mod tests {
         let mut h = Home::load(path.clone());
         h.save();
         assert!(!path.exists(), "an empty household is not written");
-        for e in [Event::Planted, Event::Built, Event::Found(2), Event::Found(2), Event::Found(5)] {
+        for e in [Event::Planted, Event::Built, Event::Found(5), Event::Found(2), Event::Found(2)] {
             h.apply(e, T0);
         }
         h.save();
         assert_eq!(Home::load(path.clone()).text(), h.text());
+        assert_eq!(Home::load(path.clone()).bag(), h.bag());
+        assert!(h.bag().dry[0] == 1 && h.bag().has(5) && !h.bag().has(1));
         assert!(!path.with_extension("tmp").exists());
         std::fs::remove_file(&path).unwrap();
         h.save();

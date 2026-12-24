@@ -118,7 +118,7 @@ impl Yard {
         let free = |x: f64, y: f64| !poll.fullscreen_at(x, y);
         let spot = n.house.filter(|h| n.stage > 0 && free(h.x, h.y));
         if let Some(h) = spot {
-            let look = HouseLook { stage: n.stage, left: h.left, lit: art::inside(pet), decor: n.decor, season, lights: home::festive(w.month, w.day).then_some(unix_now() % 2 == 0) };
+            let look = HouseLook { stage: n.stage, left: h.left, lit: art::inside(pet), decor: n.decor, crest: n.crest, season, lights: home::festive(w.month, w.day).then_some(unix_now() % 2 == 0) };
             if self.house_look.replace(look) != Some(look) {
                 art::house(&mut self.house.canvas, look);
                 self.house.present();

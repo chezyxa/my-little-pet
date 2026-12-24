@@ -1,7 +1,7 @@
 //! Household: building, flower, sleeping in the house, and finds.
 
 use super::*;
-use crate::finds;
+use crate::finds::{self, Rarity, Spot};
 use crate::home::{CHIMNEY, DOOR, Event};
 
 #[derive(Default)]
@@ -9,6 +9,13 @@ pub struct Chore {
     /// The find on the hook or in the paws.
     pub catch: usize,
     errand: Option<Errand>,
+    /// The collection as of the last frame, for the odds.
+    pub(super) bag: finds::Bag,
+    /// Where the pet would fish at this hour, and the lucky place of the day.
+    pub(super) pond: Option<Spot>,
+    pub(super) lucky: Option<Spot>,
+    /// When each place was last picked clean.
+    picked: [Option<f64>; 13],
     /// Until when to avoid chores after a failure.
     pub(super) rest: f64,
 }
@@ -130,25 +137,56 @@ impl Pet {
             _ => Event::Watered,
         };
         self.effects.push(e);
+        if e == Event::Watered {
+            // Something always turns up under the flower.
+            self.chore.catch = self.roll(Spot::Garden);
+            return self.show_find();
+        }
         self.puff(Kind::Star, 6, 70.0);
         self.set(Act::Hop, 1.2);
     }
 
-    /// A find was obtained: record it and show off.
-    pub(super) fn show_find(&mut self) {
-        self.effects.push(Event::Found(self.chore.catch));
-        self.puff(Kind::Star, 6, 70.0);
-        self.set(Act::Show, 2.6);
+    /// Before each frame: what is already collected and where luck is today.
+    pub(super) fn look_around(&mut self, w: &World) {
+        self.chore.bag = w.nest.bag;
+        self.chore.pond = Some(if (6..20).contains(&w.hour) { Spot::Pond } else { Spot::NightPond });
+        self.chore.lucky = Some(Spot::lucky(w.month, w.day));
     }
 
-    /// Something useful does not turn up in the Trash every time.
-    pub(super) fn dig_up(&mut self) {
-        if self.rng.chance(0.3) {
-            self.chore.catch = finds::roll(&mut self.rng, true);
-            self.show_find();
-        } else {
-            self.set(Act::Idle, 1.0);
+    fn roll(&mut self, at: Spot) -> usize {
+        finds::roll(&mut self.rng, at, &self.chore.bag, self.chore.lucky == Some(at))
+    }
+
+    /// Whatever has taken the bait.
+    pub(super) fn bite(&mut self) {
+        self.chore.catch = self.roll(self.chore.pond.unwrap_or(Spot::Pond));
+    }
+
+    /// A find was obtained: record it and show off. The rarer it is, the bigger the fuss.
+    pub(super) fn show_find(&mut self) {
+        let i = self.chore.catch;
+        let (rarity, new) = (finds::rarity(i), !self.chore.bag.has(i));
+        self.effects.push(Event::Found(i));
+        self.puff(Kind::Star, 6 + 4 * rarity as usize, 70.0 + 15.0 * rarity as usize as f64);
+        if new {
+            for c in 0..6 {
+                self.puff(Kind::Confetti(c), 2, 130.0);
+            }
         }
+        self.set(Act::Show, if new || rarity >= Rarity::Epic { 4.0 } else { 2.6 });
+    }
+
+    /// Something may turn up at the end of a scene; then the place rests for a while.
+    pub(super) fn forage(&mut self, at: Spot) -> bool {
+        let rested = self.chore.picked[at as usize].is_none_or(|t| self.clock - t > 600.0);
+        let chance = if self.chore.lucky == Some(at) { 0.6 } else { 0.35 };
+        if !rested || !self.rng.chance(chance) {
+            return false;
+        }
+        self.chore.picked[at as usize] = Some(self.clock);
+        self.chore.catch = self.roll(at);
+        self.show_find();
+        true
     }
 
     pub(super) fn chore_particles(&mut self, w: &World, r: f64) -> f64 {
@@ -279,7 +317,43 @@ mod tests {
             let got: Vec<_> = p.effects.drain(..).collect();
             assert_eq!(got, [Event::Found(hook)]);
         }
-        assert!(kinds.len() > 6);
+        assert!(kinds.len() >= 4 && kinds.iter().all(|i| finds::spot(*i) == Spot::Pond), "{kinds:?}");
+        // After dark other things bite.
+        let mut w = w;
+        w.hour = 22;
+        p.update(&w, 1.0 / 60.0);
+        p.set(Act::Fish, 13.0);
+        assert_eq!(finds::spot(p.chore.catch), Spot::NightPond);
+    }
+
+    /// A working day over each kind of app: every place pays, and none floods.
+    #[test]
+    fn every_place_pays_its_way() {
+        use crate::places::Place;
+        for place in Place::ALL {
+            let mut n = 0;
+            for seed in 1..=3 {
+                let mut w = desktop();
+                (w.front_place, w.month, w.day) = (Some(place), 6, 1);
+                let mut p = Pet::new(800.0, 200.0, 3.0, seed * 7919);
+                for _ in 0..30 * 3600 * 2 {
+                    p.update(&w, 1.0 / 30.0);
+                    n += p.effects.drain(..).filter(|e| matches!(e, Event::Found(i) if finds::spot(*i) == Spot::of_place(place))).count();
+                }
+            }
+            println!("{place:?}: {:.1} finds an hour", n as f64 / 6.0);
+            assert!((6..90).contains(&n), "{place:?} {n}");
+        }
+    }
+
+    #[test]
+    fn a_place_rests_after_a_find() {
+        let mut p = idle_at(700.0, 1047.0, Support::Dock);
+        let got = (0..200).filter(|_| p.forage(Spot::Arcade)).count();
+        assert_eq!(got, 1);
+        p.clock += 601.0;
+        assert!((0..200).any(|_| p.forage(Spot::Arcade)));
+        assert!((0..200).any(|_| p.forage(Spot::Mine)), "other places do not mind");
     }
 
     /// A few weeks of life: the house is finished, the flower has grown, the collection fills up.

@@ -4,7 +4,7 @@
 use super::*;
 use crate::aide;
 use crate::autostart::State;
-use crate::{finds, home};
+use crate::{finds::{self, Rarity, Spot}, home};
 use crate::pet::Pep;
 use crate::skins::Skin;
 
@@ -40,6 +40,26 @@ fn set(l: &NSTextField, s: &str) {
     if l.stringValue().to_string() != s {
         l.setStringValue(&NSString::from_str(s));
     }
+}
+
+/// Rarities have the colours players are used to.
+fn tint(r: Rarity) -> Retained<NSColor> {
+    match r {
+        Rarity::Common => NSColor::secondaryLabelColor(),
+        Rarity::Uncommon => NSColor::systemGreenColor(),
+        Rarity::Rare => NSColor::systemBlueColor(),
+        Rarity::Epic => NSColor::systemPurpleColor(),
+        Rarity::Legendary => NSColor::systemOrangeColor(),
+    }
+}
+
+/// A small centred label.
+fn small(mtm: MainThreadMarker, s: &str, at: NSRect) -> Retained<NSTextField> {
+    let l = NSTextField::labelWithString(&NSString::from_str(s), mtm);
+    l.setAlignment(NSTextAlignment::Center);
+    l.setFont(Some(&NSFont::systemFontOfSize(10.0)));
+    l.setFrame(at);
+    l
 }
 
 /// A page under construction: `y` is where the next row goes.
@@ -169,6 +189,9 @@ pub struct Prefs {
     /// The collection: picture, caption and the count they show.
     finds: Vec<(Retained<NSImageView>, Retained<NSTextField>, Option<u32>)>,
     found: Retained<NSTextField>,
+    /// The heading and the progress of every place.
+    spots: Vec<Retained<NSTextField>>,
+    shelf: Retained<NSScrollView>,
     gifts: Retained<NSTextField>,
 }
 
@@ -256,24 +279,51 @@ impl Prefs {
         };
         let found = v.text("", 1, false);
         wide(&found);
-        wide(&v.text("The pet brings these home from fishing and from digging in the Trash. It is only pretend: your files are never touched.", 2, true));
+        wide(&v.text("Every place has its own set. Repeats are not wasted: each one makes the missing finds likelier. It is all pretend, your files are never touched.", 2, true));
         v.y += 4.0;
-        let (cw, ch) = ((W - 48.0) / COLUMNS as f64, 62.0);
-        let finds: Vec<_> = (0..finds::ALL.len())
-            .map(|i| {
-                let (x, y) = (24.0 + (i % COLUMNS) as f64 * cw, v.y + (i / COLUMNS) as f64 * ch);
-                let pic = NSImageView::initWithFrame(NSImageView::alloc(mtm), rect(x + (cw - 33.0) / 2.0, y, 33.0, 33.0));
-                let name = NSTextField::labelWithString(ns_string!(""), mtm);
-                name.setAlignment(NSTextAlignment::Center);
-                name.setFont(Some(&NSFont::systemFontOfSize(10.0)));
-                name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-                name.setFrame(rect(x, y + 36.0, cw, 15.0));
-                v.view.addSubview(&pic);
-                v.view.addSubview(&name);
-                (pic, name, None)
-            })
-            .collect();
-        v.y += finds.len().div_ceil(COLUMNS) as f64 * ch;
+        // The columns are the same in every set, so the rarities are named once.
+        let (left, cw) = (24.0, (W - 48.0 - 16.0) / finds::SET as f64);
+        for (k, r) in finds::RARITIES.into_iter().enumerate() {
+            let l = small(mtm, r.label(), rect(left + k as f64 * cw, v.y, cw, 15.0));
+            l.setTextColor(Some(&tint(r)));
+            v.view.addSubview(&l);
+        }
+        v.y += 19.0;
+        let shelf = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), rect(left, v.y, W - 48.0, H - v.y - 52.0));
+        shelf.setHasVerticalScroller(true);
+        shelf.setBorderType(NSBorderType::LineBorder);
+        let mut p = Page::new(mtm, target, shelf.contentSize().width, 0.0);
+        p.y = 10.0;
+        let (mut finds, mut spots) = (vec![], vec![]);
+        for s in Spot::ALL {
+            let l = NSTextField::labelWithString(ns_string!(""), mtm);
+            l.setFont(Some(&NSFont::boldSystemFontOfSize(12.0)));
+            l.setFrame(rect(12.0, p.y, W - 90.0, 17.0));
+            p.view.addSubview(&l);
+            spots.push(l);
+            let l = small(mtm, s.hint(), rect(12.0, p.y + 17.0, W - 90.0, 15.0));
+            l.setAlignment(NSTextAlignment::Left);
+            l.setFont(Some(&NSFont::systemFontOfSize(11.0)));
+            l.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            p.view.addSubview(&l);
+            p.y += 40.0;
+            for (k, i) in s.range().enumerate() {
+                let x = k as f64 * cw;
+                let pic = NSImageView::initWithFrame(NSImageView::alloc(mtm), rect(x + (cw - 33.0) / 2.0, p.y, 33.0, 33.0));
+                let name = small(mtm, "", rect(x, p.y + 36.0, cw, 28.0));
+                name.setTextColor(Some(&tint(finds::rarity(i))));
+                name.setMaximumNumberOfLines(2);
+                name.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+                p.view.addSubview(&pic);
+                p.view.addSubview(&name);
+                finds.push((pic, name, None));
+            }
+            p.y += 74.0;
+        }
+        p.view.setFrameSize(NSSize::new(shelf.contentSize().width, p.y));
+        shelf.setDocumentView(Some(&p.view));
+        v.view.addSubview(&shelf);
+        v.y = H - 44.0;
         let gifts = v.text("", 2, true);
         wide(&gifts);
 
@@ -337,7 +387,7 @@ impl Prefs {
         win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
         win.setContentSize(NSSize::new(W, H));
         win.center();
-        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, finds, found, gifts }
+        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, finds, found, spots, shelf, gifts }
     }
 
     /// Fills the wardrobe: costumes, costumes from files, accessories.
@@ -400,13 +450,20 @@ impl Prefs {
     /// Draw a page to a PNG: the app may always look at its own window.
     fn shoot(&self, page: isize, dark: bool, dir: &str) {
         let Some(v) = self.win.contentView().and_then(|c| unsafe { c.superview() }) else { return };
-        let Some(rep) = v.bitmapImageRepForCachingDisplayInRect(v.bounds()) else { return };
-        v.cacheDisplayInRect_toBitmapImageRep(v.bounds(), &rep);
-        if let Some(d) = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) } {
-            let path = format!("{dir}/{page}{}.png", if dark { "-dark" } else { "" });
-            if let Err(e) = std::fs::write(&path, d.to_vec()) {
-                eprintln!("{path}: {e}");
-            }
+        save(&v, &format!("{dir}/{page}{}.png", if dark { "-dark" } else { "" }));
+        // The whole shelf, including what is scrolled out of sight.
+        if let Some(all) = self.shelf.documentView().filter(|_| page == 4) {
+            save(&all, &format!("{dir}/{page}{}-all.png", if dark { "-dark" } else { "" }));
+        }
+    }
+}
+
+fn save(v: &NSView, path: &str) {
+    let Some(rep) = v.bitmapImageRepForCachingDisplayInRect(v.bounds()) else { return };
+    v.cacheDisplayInRect_toBitmapImageRep(v.bounds(), &rep);
+    if let Some(d) = unsafe { rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) } {
+        if let Err(e) = std::fs::write(path, d.to_vec()) {
+            eprintln!("{path}: {e}");
         }
     }
 }
@@ -500,9 +557,16 @@ impl App {
         set(&p.traits, &self.pet.character.lines().join("\n"));
         set(&p.days, &self.pet.character.together());
         let kinds = self.yard.distinct();
-        set(&p.found, &format!("Found {kinds} of {}", finds::ALL.len()));
-        let gifts: Vec<_> = home::PORCH.iter().map(|(what, n)| if kinds >= *n { format!("{what} ✓") } else { format!("{what} at {n}") }).collect();
-        set(&p.gifts, &format!("Different finds unlock things beside the finished house: {}.", gifts.join(", ")));
+        let lucky = Spot::lucky(self.world.month, self.world.day);
+        set(&p.found, &format!("Found {kinds} of {}. Lucky place today: {}.", finds::ALL.len(), lucky.label()));
+        for (s, l) in Spot::ALL.into_iter().zip(&p.spots) {
+            let n = s.range().filter(|i| self.yard.count(*i) > 0).count();
+            let mark = if n == finds::SET { "  ✓" } else { "" };
+            let luck = if s == lucky { "  ★ lucky today: more finds, rare ones twice as likely" } else { "" };
+            set(l, &format!("{}  {n}/{}{mark}{luck}", s.label(), finds::SET));
+        }
+        let gifts: Vec<_> = home::PORCH.iter().chain(&home::CREST).map(|(what, n)| if kinds >= *n { format!("{what} ✓") } else { format!("{what} at {n}") }).collect();
+        set(&p.gifts, &format!("Rewards for the finished house: {}.", gifts.join(", ")));
         if p.noted != self.cfg.note {
             set(&p.note, &self.cfg.note);
         }
@@ -521,7 +585,7 @@ impl App {
                     _ => format!("{} ×{n}", f.name),
                 });
                 let what = if n > 0 { f.name } else { "Not found yet" };
-                let tip = NSString::from_str(&format!("{what} ({})", f.rarity.label()));
+                let tip = NSString::from_str(&format!("{what} ({}, {})", finds::rarity(i).label().to_lowercase(), finds::spot(i).label()));
                 pic.setToolTip(Some(&tip));
                 name.setToolTip(Some(&tip));
             }

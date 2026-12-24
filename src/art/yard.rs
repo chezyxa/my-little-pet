@@ -2,7 +2,7 @@
 
 use super::{Eyes, Pose, sq, wave};
 use crate::canvas::Canvas;
-use crate::finds;
+use crate::finds::{self, Rarity};
 use crate::home::{FlowerLook, Season};
 use crate::pet::{Act, Costume, Pet};
 
@@ -27,6 +27,8 @@ pub struct HouseLook {
     pub season: Season,
     /// Garland: which lights are on right now.
     pub lights: Option<bool>,
+    /// 1: a weathervane, 2: a golden one, 3: a crown.
+    pub crest: u8,
 }
 
 /// The pet has already gone through the door.
@@ -122,6 +124,16 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
     }
     if n >= 6 {
         season(c, l);
+        match l.crest {
+            0 => {}
+            3 => c.sprite(-4, 28, &["y..y..y", "yy.y.yy", "yyyyyyy", "yryryby", "YYYYYYY"]),
+            k => {
+                // A little fish turning in the wind.
+                let rows = [&["b.bbb.", "bbbbkb", "b.bbb."], &["y.yyy.", "yyyykb", "y.yyy."]][(k - 1) as usize];
+                c.rect(-1, 28, 1, 4, 'S');
+                c.sprite(-4, 31, rows);
+            }
+        }
     }
     for (i, u) in [(0, 3), (1, 12), (2, -21)] {
         if let Some(f) = l.decor[i].filter(|_| n >= 3).and_then(|f| finds::ALL.get(f)) {
@@ -396,6 +408,18 @@ pub(super) fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
         Act::Show => {
             if let Some(f) = finds::ALL.get(p.chore.catch) {
                 let (w, v) = (f.art[0].len() as i32, o.top() + 2 + wave(t, 1.5, 1.0));
+                // Epic and legendary finds shine.
+                let rays = match finds::rarity(p.chore.catch) {
+                    Rarity::Legendary => 'y',
+                    Rarity::Epic => 'p',
+                    _ => '.',
+                };
+                for i in (0..10).filter(|_| rays != '.') {
+                    let a = i as f64 / 10.0 * std::f64::consts::TAU + t * 0.7;
+                    let at = |r: f64| ((a.cos() * r) as i32, v + 4 + (a.sin() * r) as i32);
+                    let ((u0, v0), (u1, v1)) = (at(9.0), at(12.0 + 2.0 * sq(t, 3.0) as f64));
+                    c.line(u0, v0, u1, v1, rays);
+                }
                 if p.costume != Costume::None {
                     rim(c, -w / 2, v, f.art);
                 }
@@ -424,7 +448,7 @@ mod tests {
         for stage in 1..=6 {
             for f in 0..finds::ALL.len() {
                 for (left, lit) in [(false, false), (true, true)] {
-                    house(&mut c, HouseLook { stage, left, lit, decor: [Some(f); 3], season: Season::of(stage as u32 * 2), lights: Some(lit) });
+                    house(&mut c, HouseLook { stage, left, lit, decor: [Some(f); 3], season: Season::of(stage as u32 * 2), lights: Some(lit), crest: (f % 4) as u8 });
                     fits(&c, HOUSE);
                 }
             }
