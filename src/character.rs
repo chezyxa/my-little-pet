@@ -1,36 +1,36 @@
-//! Характер: несколько черт, которые медленно вырастают из привычек пользователя.
-//! Хранятся только черты и сумма за текущий день, журнала действий нет.
+//! Character: a few traits that slowly grow out of the user's habits.
+//! Only the traits and the current day's totals are stored; there is no activity log.
 
 use crate::canvas::Canvas;
 use crate::pet::{Act, Pet, Trick};
 use crate::world::World;
 use std::path::{Path, PathBuf};
 
-/// За столько дней черта проходит около двух третей пути к привычке.
+/// In this many days a trait covers about two thirds of the way to the habit.
 const DAYS: f64 = 14.0;
-/// Самая долгая пауза, которую считаем прожитой, секунды.
+/// The longest pause that still counts as lived time, in seconds.
 const MAX_STEP: f64 = 5.0;
 const SAVE_EVERY: f64 = 300.0;
-/// Ниже доверие не падает: обида всегда поправима.
+/// Trust never falls below this: a grudge can always be mended.
 const WARIEST: f64 = -0.7;
-/// Сколько строк о чертах помещается в меню.
+/// How many trait lines fit in the menu.
 pub const LINES: usize = 6;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Traits {
-    /// -1 жаворонок, 1 сова.
+    /// -1 early bird, 1 night owl.
     pub owl: f64,
     pub coder: f64,
-    /// Меньше нуля — побаивается курсора.
+    /// Below zero: wary of the cursor.
     pub trust: f64,
     pub playful: f64,
     pub musical: f64,
-    /// -1 домосед, 1 непоседа.
+    /// -1 homebody, 1 restless.
     pub roam: f64,
 }
 
 impl Traits {
-    /// Тяга вздремнуть: сова спит днём, жаворонок рано ложится.
+    /// Urge to nap: an owl sleeps by day, an early bird goes to bed early.
     pub fn nap(&self, hour: u32, energy: f64) -> f64 {
         let (owl, lark) = (self.owl.max(0.0), (-self.owl).max(0.0));
         let tired = (0.5 - energy).max(0.0) * 4.0;
@@ -43,7 +43,7 @@ impl Traits {
         }
     }
 
-    /// Прыгучесть по времени суток: ночью тише, но не у совы.
+    /// Bounciness by time of day: calmer at night, but not for an owl.
     pub fn vigor(&self, w: &World) -> f64 {
         let owl = self.owl.max(0.0);
         if w.night() {
@@ -59,12 +59,12 @@ impl Traits {
         (self.owl > 0.5 && (7..14).contains(&hour)) || (self.owl < -0.5 && (hour >= 21 || hour < 4))
     }
 
-    /// Тяга к перемещениям.
+    /// Urge to move around.
     pub fn roaming(&self) -> f64 {
         1.0 + 0.7 * self.roam
     }
 
-    /// Тяга к спокойным занятиям.
+    /// Urge for calm activities.
     pub fn cosy(&self) -> f64 {
         1.0 - 0.7 * self.roam
     }
@@ -86,12 +86,12 @@ impl Traits {
         }
     }
 
-    /// Множитель длительности пауз.
+    /// Pause length multiplier.
     pub fn linger(&self) -> f64 {
         (1.0 - 0.5 * self.roam - 0.2 * self.playful).clamp(0.4, 1.6)
     }
 
-    /// Множитель скорости ходьбы.
+    /// Walking speed multiplier.
     pub fn speed(&self) -> f64 {
         1.0 + 0.12 * self.roam + 0.06 * self.playful
     }
@@ -99,19 +99,19 @@ impl Traits {
     fn words(&self) -> Vec<String> {
         let stage = |v: f64| match v {
             v if v < 0.12 => None,
-            v if v < 0.35 => Some("намечается"),
-            v if v < 0.6 => Some("складывается"),
-            v if v < 0.8 => Some("почти сложилось"),
-            _ => Some("сложилось"),
+            v if v < 0.35 => Some("just emerging"),
+            v if v < 0.6 => Some("taking shape"),
+            v if v < 0.8 => Some("almost settled"),
+            _ => Some("settled"),
         };
         let mut out = vec![];
         for (v, plus, minus) in [
-            (self.owl, "Сова", "Жаворонок"),
-            (self.coder, "Программист", ""),
-            (self.trust, "Доверяет рукам", ""),
-            (self.playful, "Игрун", ""),
-            (self.musical, "Меломан", ""),
-            (self.roam, "Непоседа", "Домосед"),
+            (self.owl, "Night owl", "Early bird"),
+            (self.coder, "Programmer", ""),
+            (self.trust, "Trusts your hands", ""),
+            (self.playful, "Playful", ""),
+            (self.musical, "Music lover", ""),
+            (self.roam, "Restless", "Homebody"),
         ] {
             let name = if v < 0.0 { minus } else { plus };
             if let (Some(s), false) = (stage(v.abs()), name.is_empty()) {
@@ -119,16 +119,16 @@ impl Traits {
             }
         }
         if self.trust < -0.12 {
-            out.push("Побаивается курсора — погладьте его".into());
+            out.push("Wary of the cursor: try petting it".into());
         }
         if out.is_empty() {
-            out.push("Пока присматривается к вам".into());
+            out.push("Still getting to know you".into());
         }
         out
     }
 }
 
-/// Сумма за текущий день, в часах и штуках. Обнуляется, когда день учтён.
+/// Totals for the current day, in hours and counts. Reset once the day is accounted for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Today {
     run: f64,
@@ -139,17 +139,17 @@ struct Today {
     music: f64,
     moves: f64,
     plays: f64,
-    /// Сколько доверия уже набрано и потеряно за день.
+    /// How much trust was gained and lost today.
     kind: f64,
     harm: f64,
 }
 
-/// Порыв в ответ на движение курсора.
+/// An impulse in response to cursor movement.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Whim {
-    /// Отбежать и спрятать глаза.
+    /// Run off and hide its eyes.
     Hide,
-    /// Подбежать.
+    /// Run up.
     Greet,
 }
 
@@ -157,14 +157,14 @@ pub enum Whim {
 pub struct Character {
     pub traits: Traits,
     today: Today,
-    /// Дата последнего наблюдения: месяц * 100 + число.
+    /// Date of the last observation: month * 100 + day.
     date: f64,
     days: f64,
-    /// Прожитые часы, ещё не давшие нового дня вместе.
+    /// Lived hours that have not yet made a new day together.
     fresh: f64,
-    /// Ещё столько секунд прячет глаза.
+    /// Hides its eyes for this many more seconds.
     pub cower: f64,
-    /// Его только что сильно бросили.
+    /// It was just thrown hard.
     pub thrown: bool,
     path: Option<PathBuf>,
     saved: String,
@@ -185,8 +185,8 @@ impl Character {
             Ok(b) => c.parse(&String::from_utf8_lossy(&b)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
-                // Файл есть, но не читается: не затираем его.
-                eprintln!("не удалось прочитать характер: {e}");
+                // The file exists but cannot be read: do not overwrite it.
+                eprintln!("could not read the character: {e}");
                 return c;
             }
         }
@@ -194,7 +194,7 @@ impl Character {
         c
     }
 
-    /// Все сохраняемые числа и их допустимые границы.
+    /// All stored numbers and their allowed ranges.
     fn fields(&mut self) -> [(&'static str, &mut f64, f64, f64); 19] {
         let (t, d) = (&mut self.traits, &mut self.today);
         [
@@ -243,7 +243,7 @@ impl Character {
         }
         match write_atomic(&path, &text) {
             Ok(()) => self.saved = text,
-            Err(e) => eprintln!("не удалось сохранить характер: {e}"),
+            Err(e) => eprintln!("could not save the character: {e}"),
         }
     }
 
@@ -252,7 +252,7 @@ impl Character {
         self.save();
     }
 
-    /// Раз в секунду. `now` — монотонные секунды, `own_move` — окно двигает сам питомец.
+    /// Once a second. `now` is monotonic seconds; `own_move` means the pet itself is moving the window.
     pub fn observe(&mut self, now: f64, w: &World, own_move: bool) {
         let gap = now - self.seen_at.replace(now).unwrap_or(now);
         let dt = gap.clamp(0.0, MAX_STEP);
@@ -280,7 +280,7 @@ impl Character {
         if w.music && w.idle < 600.0 {
             d.music += h;
         }
-        // Обида проходит и сама, только медленнее, чем от ласки.
+        // A grudge also fades by itself, just slower than with petting.
         if self.traits.trust < 0.0 {
             self.traits.trust = (self.traits.trust + 0.02 * h).min(0.0);
         }
@@ -291,7 +291,7 @@ impl Character {
         }
     }
 
-    /// Одно перетаскивание окна — одно событие.
+    /// One window drag is one event.
     fn watch_windows(&mut self, w: &World, own_move: bool) {
         let shifted = self.wins.iter().any(|&(id, x, y)| {
             w.window(id).is_some_and(|n| (n.rect.x0 - x).abs() + (n.rect.y0 - y).abs() > 8.0)
@@ -306,7 +306,7 @@ impl Character {
         self.wins.extend(w.windows.iter().map(|n| (n.id, n.rect.x0, n.rect.y0)));
     }
 
-    /// Прошедший день сдвигает черты; почти пустой день остаётся копиться.
+    /// A finished day shifts the traits; an almost empty one keeps accumulating.
     fn new_day(&mut self) {
         let d = self.today;
         if self.fresh >= 1.0 / 6.0 {
@@ -326,7 +326,7 @@ impl Character {
                 t.trust *= 0.98;
             }
         } else if d.run >= 1.0 {
-            // Мак включён, но хозяина нет: привычки понемногу стираются.
+            // The Mac is on but the owner is away: habits slowly fade.
             for v in [&mut t.owl, &mut t.coder, &mut t.musical, &mut t.playful, &mut t.roam] {
                 *v *= 1.0 - k / 3.0;
             }
@@ -336,14 +336,14 @@ impl Character {
         self.today = Today::default();
     }
 
-    // ---- события ----
+    // ---- events ----
 
-    /// Запустили программу.
+    /// An app was launched.
     pub fn app_opened(&mut self) {
         self.today.moves += 1.0;
     }
 
-    /// Мячик или трюк по просьбе.
+    /// A ball, or a trick on request.
     pub fn played(&mut self) {
         self.today.plays += 1.0;
         self.kindness(0.4);
@@ -357,7 +357,7 @@ impl Character {
     fn kindness(&mut self, k: f64) {
         let t = &mut self.traits.trust;
         if *t < 0.0 {
-            // Обиду ласка снимает быстро и без дневного предела.
+            // Petting heals a grudge quickly and without a daily limit.
             *t = (*t + 0.12 * k).min(0.02);
         } else {
             let gain = (0.02 * k * (1.0 - *t)).min((0.08 - self.today.kind).max(0.0));
@@ -366,14 +366,14 @@ impl Character {
         }
     }
 
-    /// Больно бросили или затыкали до головокружения.
+    /// Thrown painfully, or poked until dizzy.
     pub fn hurt(&mut self) {
         let loss = 0.06f64.min((0.24 - self.today.harm).max(0.0));
         self.today.harm += loss;
         self.traits.trust = (self.traits.trust - loss).max(WARIEST);
     }
 
-    /// Каждый кадр: `x`, `y` — центр питомца, `free` — он ничем не занят, `r` — случайность 0..1.
+    /// Every frame: `x`, `y` is the pet's centre, `free` means it is idle, `r` is random in 0..1.
     pub fn whim(&mut self, (x, y): (f64, f64), w: &World, free: bool, r: f64, dt: f64) -> Option<Whim> {
         self.cower = (self.cower - dt).max(0.0);
         self.cool = (self.cool - dt).max(0.0);
@@ -401,7 +401,7 @@ impl Character {
         None
     }
 
-    // ---- слова для меню ----
+    // ---- words for the menu ----
 
     pub fn lines(&self) -> Vec<String> {
         self.traits.words()
@@ -409,13 +409,8 @@ impl Character {
 
     pub fn together(&self) -> String {
         let n = self.days as u64 + 1;
-        let word = match (n % 10, n % 100) {
-            (_, 11..=14) => "дней",
-            (1, _) => "день",
-            (2..=4, _) => "дня",
-            _ => "дней",
-        };
-        format!("Вместе {n} {word}")
+        let word = if n == 1 { "day" } else { "days" };
+        format!("Together for {n} {word}")
     }
 }
 
@@ -431,9 +426,9 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-// ---- внешность ----
+// ---- looks ----
 
-/// Сонный взгляд не в своё время суток.
+/// A sleepy look at the wrong time of day.
 pub fn sleepy(p: &Pet, w: &World) -> bool {
     p.character.traits.sleepy(w.hour)
 }
@@ -442,11 +437,11 @@ pub fn cowering(p: &Pet) -> bool {
     p.act == Act::Idle && p.character.cower > 0.0
 }
 
-/// Мелочи поверх тела; `v` — нижняя строка глаз, `lx` — сдвиг взгляда.
+/// Small details over the body; `v` is the bottom row of the eyes, `lx` is the gaze shift.
 pub fn draw(c: &mut Canvas, p: &Pet, v: i32, lx: i32) {
     let t = &p.character.traits;
     if cowering(p) {
-        // Лапки на глазах.
+        // Paws over the eyes.
         for u in [-7, 2] {
             c.sprite(u, v - 1, &[".OOO.", "OqqqO", "OqqqO", "OqOqO", "OOOOO"]);
         }
@@ -461,7 +456,7 @@ pub fn draw(c: &mut Canvas, p: &Pet, v: i32, lx: i32) {
     }
     let plain = p.auto_costume && p.accessory == crate::pet::Accessory::None;
     if plain && t.coder >= 0.8 && p.costume != crate::pet::Costume::Pirate {
-        // Крошечные очки программиста: стёкла светлые, глаз остаётся виден.
+        // Tiny programmer glasses: the lenses are light, so the eye stays visible.
         for u in [-7 + lx, 1 + lx] {
             c.sprite(u, v - 1, &[".SSSS.", "Sw..wS", "Sw..wS", "Sw..wS", "Sw..wS", ".SSSS."]);
         }
@@ -493,7 +488,7 @@ mod tests {
         w
     }
 
-    /// Человек: в какие часы сидит за Маком и что делает.
+    /// A person: which hours they spend at the Mac and what they do.
     struct User {
         hours: &'static [u32],
         typing: f64,
@@ -530,7 +525,7 @@ mod tests {
         }
     }
 
-    /// Доля времени в каждом действии за несколько часов жизни в указанный час суток.
+    /// Share of time spent in each action over a few hours of life at the given hour of day.
     fn acts(t: Traits, hour: u32, seeds: std::ops::Range<u64>) -> BTreeMap<String, f64> {
         let mut out = BTreeMap::new();
         let n = (seeds.end - seeds.start) as f64 * 3600.0 * 15.0;
@@ -541,7 +536,7 @@ mod tests {
             p.auto_costume = false;
             p.character.traits = t;
             for i in 0..3600 * 15 {
-                // Человек рядом, но мышь водит редко.
+                // Someone is there but rarely moves the mouse.
                 w.idle = (i % 300) as f64 / 15.0;
                 w.cursor = if i % 1200 < 600 { (700.0, 900.0) } else { (1300.0, 420.0) };
                 p.update(&w, 1.0 / 15.0);
@@ -563,7 +558,7 @@ mod tests {
         let (mut a, mut b) = (Character::default(), Character::default());
         live(&mut a, &OWL, 0..5, &mut rng);
         live(&mut b, &LARK, 0..5, &mut rng);
-        // За пять дней заметно, но ещё не сложилось.
+        // After five days it shows, but it has not settled yet.
         assert!((0.15..0.5).contains(&a.traits.owl), "{:?}", a.traits);
         assert!((-0.5..-0.15).contains(&b.traits.owl), "{:?}", b.traits);
         live(&mut a, &OWL, 5..31, &mut rng);
@@ -576,15 +571,15 @@ mod tests {
         assert!(l.musical > 0.6 && s.musical < 0.1);
         assert!(l.playful > 0.7 && s.playful < 0.1);
         assert!(s.trust > 0.6 && l.trust < 0.0);
-        assert_eq!(a.together(), "Вместе 31 день");
+        assert_eq!(a.together(), "Together for 31 days");
 
         let (day_a, day_b) = (acts(s, 12, 1..7), acts(l, 12, 1..7));
         let (night_a, night_b) = (acts(s, 1, 1..7), acts(l, 1, 1..7));
         let noise = distance(&day_a, &acts(s, 12, 11..17));
         let (day, night) = (distance(&day_a, &day_b), distance(&night_a, &night_b));
-        println!("шум {noise:.3} день {day:.3} ночь {night:.3}\n{day_a:.3?}\n{day_b:.3?}\n{night_a:.3?}\n{night_b:.3?}");
-        assert!(day > 0.25 && day > noise * 2.0, "день {day}, шум {noise}");
-        assert!(night > 0.25 && night > noise * 2.0, "ночь {night}, шум {noise}");
+        println!("noise {noise:.3} day {day:.3} night {night:.3}\n{day_a:.3?}\n{day_b:.3?}\n{night_a:.3?}\n{night_b:.3?}");
+        assert!(day > 0.25 && day > noise * 2.0, "day {day}, noise {noise}");
+        assert!(night > 0.25 && night > noise * 2.0, "night {night}, noise {noise}");
         let of = |m: &BTreeMap<String, f64>, k: &str| m.get(k).copied().unwrap_or(0.0);
         assert!(of(&day_a, "Sleep") > of(&day_b, "Sleep"));
         assert!(of(&night_a, "Sleep") < of(&night_b, "Sleep"));
@@ -602,10 +597,10 @@ mod tests {
         assert_eq!(c.traits.trust, WARIEST);
         (0..7).for_each(|_| c.stroked());
         assert!(c.traits.trust >= 0.0, "{}", c.traits.trust);
-        // За один день безграничного доверия не наберёшь.
+        // Boundless trust cannot be earned in one day.
         (0..500).for_each(|_| c.stroked());
         assert!(c.traits.trust < 0.12);
-        // Без ласки обида проходит сама.
+        // Without petting a grudge passes by itself.
         c.traits.trust = WARIEST;
         let w = desktop();
         (0..40 * 720).for_each(|i| c.observe(i as f64 * 5.0, &w, false));
@@ -622,13 +617,13 @@ mod tests {
         c.observe(5.0, &w, false);
         c.observe(f64::MAX, &w, false);
         assert!(c.today.night * 3600.0 <= 3.0 * MAX_STEP + 1e-9);
-        // Дата скачет туда-сюда: без прожитого времени ничего не меняется.
+        // The date jumps back and forth: nothing changes without lived time.
         for i in 0..1000 {
             w.day = 1 + i % 28;
             c.observe(10.0 + i as f64, &w, false);
         }
         assert!(c.traits.owl.abs() < 0.05 && c.days < 3.0, "{:?} {}", c.traits, c.days);
-        // Приложение было выключено месяц: характер прежний.
+        // The app was off for a month: the character is the same.
         c.traits.owl = 0.5;
         let mut d = Character::default();
         d.parse(&c.text());
@@ -659,7 +654,7 @@ mod tests {
         assert_eq!(c.today.moves, 1.0);
         step(&mut c, &mut w, 0.0, false);
         (0..5).for_each(|_| step(&mut c, &mut w, 30.0, true));
-        // Возврат окна сразу после сёрфинга тоже не считается.
+        // Putting the window back right after surfing does not count either.
         step(&mut c, &mut w, -30.0, false);
         assert_eq!(c.today.moves, 1.0);
     }
@@ -688,14 +683,14 @@ mod tests {
         assert_eq!((e.traits, e.days), (Traits::default(), 0.0));
         assert_eq!(d.path.as_deref(), Some(path.as_path()));
 
-        // Сам сохраняется раз в несколько минут.
+        // Saves itself every few minutes.
         d.traits.coder = 0.7;
         d.observe(SAVE_EVERY + 1.0, &desktop(), false);
         assert_eq!(Character::load(path).traits.coder, 0.7);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// Курсор подлетает к спокойно сидящему питомцу.
+    /// The cursor flies up to a calmly sitting pet.
     fn approach(trust: f64, speed: f64) -> (Pet, f64) {
         let w0 = desktop();
         let mut p = Pet::new(1200.0, 500.0, 3.0, 5);
@@ -761,11 +756,11 @@ mod tests {
     #[test]
     fn words_not_numbers() {
         let c = Character { traits: Traits { owl: 0.7, trust: -0.5, ..Default::default() }, ..Default::default() };
-        assert_eq!(c.lines(), ["Сова — почти сложилось", "Побаивается курсора — погладьте его"]);
+        assert_eq!(c.lines(), ["Night owl — almost settled", "Wary of the cursor: try petting it"]);
         assert_eq!(Character::default().lines().len(), 1);
         let all = Traits { owl: 1.0, coder: 1.0, trust: -0.7, playful: 1.0, musical: 1.0, roam: -1.0 };
         assert_eq!(all.words().len(), LINES);
-        for (n, s) in [(1.0, "день"), (2.0, "дня"), (5.0, "дней"), (11.0, "дней"), (21.0, "день"), (112.0, "дней")] {
+        for (n, s) in [(1.0, "day"), (2.0, "days"), (5.0, "days"), (11.0, "days"), (21.0, "days"), (112.0, "days")] {
             assert!(Character { days: n - 1.0, ..Default::default() }.together().ends_with(&format!(" {s}")));
         }
     }

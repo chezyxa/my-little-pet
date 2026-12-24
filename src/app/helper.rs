@@ -1,4 +1,4 @@
-//! Помощник в приложении: меню тишины и таймера, табличка, звуки, автозапуск.
+//! Helper in the app: quiet and timer menus, sign, sounds, launch at login.
 
 use super::*;
 use crate::aide::{self, Signs};
@@ -19,7 +19,7 @@ pub struct Board {
 pub struct Helper {
     pub sounds: Option<Sounds>,
     board: Option<Board>,
-    /// Последнее, что написано в строке меню и пунктах.
+    /// The last text shown in the menu bar and menu items.
     title: String,
     was: Option<(Act, i64)>,
     step_at: f64,
@@ -30,7 +30,7 @@ pub struct Helper {
 
 impl Helper {
     pub fn new() -> Helper {
-        // Браузеры сообщают Dock о конце загрузки; какой это файл, питомец не смотрит.
+        // Browsers tell the Dock when a download ends; the pet does not look at which file it is.
         let block = RcBlock::new(|_: NonNull<NSNotification>| push(Input::Download));
         let center = NSDistributedNotificationCenter::defaultCenter();
         let observer = unsafe {
@@ -45,17 +45,17 @@ impl Helper {
     }
 }
 
-/// Спросить текст таблички. Вызывается прямо из пункта меню: диалог крутит свой цикл.
+/// Ask for the sign text. Called straight from the menu item: the dialog spins its own loop.
 pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
     let app = NSApplication::sharedApplication(mtm);
     if app.mainMenu().is_none() {
-        // Без меню «Правка» в поле не работали бы ⌘C, ⌘V и ⌘A.
+        // Without an Edit menu ⌘C, ⌘V and ⌘A would not work in the field.
         let (bar, root, edit) = (NSMenu::new(mtm), NSMenuItem::new(mtm), NSMenu::new(mtm));
         for (title, action, key) in [
-            ("Вырезать", sel!(cut:), "x"),
-            ("Скопировать", sel!(copy:), "c"),
-            ("Вставить", sel!(paste:), "v"),
-            ("Выбрать все", sel!(selectAll:), "a"),
+            ("Cut", sel!(cut:), "x"),
+            ("Copy", sel!(copy:), "c"),
+            ("Paste", sel!(paste:), "v"),
+            ("Select All", sel!(selectAll:), "a"),
         ] {
             let i = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(
@@ -72,15 +72,15 @@ pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
         app.setMainMenu(Some(&bar));
     }
     let a = NSAlert::new(mtm);
-    a.setMessageText(ns_string!("Что написать на табличке?"));
-    a.setInformativeText(ns_string!("Питомец будет носить её, пока вы не уберёте. Текст хранится только на этом Маке."));
-    a.addButtonWithTitle(ns_string!("Повесить"));
-    a.addButtonWithTitle(ns_string!("Отмена"));
+    a.setMessageText(ns_string!("What should the sign say?"));
+    a.setInformativeText(ns_string!("The pet will carry it until you remove it. The text is stored only on this Mac."));
+    a.addButtonWithTitle(ns_string!("Hang it up"));
+    a.addButtonWithTitle(ns_string!("Cancel"));
     let f = NSTextField::initWithFrame(NSTextField::alloc(mtm), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(260.0, 24.0)));
     f.setStringValue(&NSString::from_str(old));
     a.setAccessoryView(Some(&f));
     a.window().setInitialFirstResponder(Some(&f));
-    // Окно поверх питомца, иначе он мог бы закрыть поле собой.
+    // Keep the window above the pet, or it could cover the field.
     a.window().setLevel(26);
     #[allow(deprecated)]
     app.activateIgnoringOtherApps(true);
@@ -113,10 +113,10 @@ impl App {
         yard::unix_now()
     }
 
-    /// Раз в секунду, после опроса системы.
+    /// Once a second, after polling the system.
     pub(super) fn help(&mut self, now: f64) {
         let unix = Self::unix();
-        // CoreAudio спрашиваем через раз: спешить некуда.
+        // Ask CoreAudio every other time: there is no hurry.
         if now as i64 % 2 == 0 {
             self.helper.mic = sys::mic_in_use();
         }
@@ -130,11 +130,11 @@ impl App {
         self.offer_tea();
         self.word_helper();
         if self.log {
-            println!("{now:7.1} знаки: {signs:?} тихо={}", self.pet.quiet, signs = (signs.mic, signs.phones, signs.trash));
+            println!("{now:7.1} signs: {signs:?} quiet={}", self.pet.quiet, signs = (signs.mic, signs.phones, signs.trash));
         }
     }
 
-    /// Принести чай, как только питомец дома, на виду и не в руках.
+    /// Bring the tea as soon as the pet is home, visible and not being held.
     fn offer_tea(&mut self) {
         let away = self.guest_info.status != Status::Home;
         if !self.aide.ready {
@@ -150,7 +150,7 @@ impl App {
         self.aide.ready = false;
         let s = self.world.nearest_screen(cx, cy);
         let pad = 20.0 * self.cfg.scale;
-        // Сбоку от курсора, чтобы не закрыть то, что под ним.
+        // To the side of the cursor, so as not to cover what is under it.
         let side = if cx + 3.0 * pad < s.x1 { 2.0 * pad } else { -2.0 * pad };
         self.pet.bring_tea((cx + side).clamp(s.x0 + pad, s.x1 - pad), (cy - 40.0).max(s.y0 + 60.0));
         self.sfx(Sfx::Ding);
@@ -183,7 +183,7 @@ impl App {
         NOTE.set(self.cfg.note.clone());
     }
 
-    /// Звуки по смене позы и шагам.
+    /// Sounds driven by pose changes and steps.
     pub(super) fn listen(&mut self, now: f64) {
         if self.helper.sounds.is_none() {
             return;
@@ -210,7 +210,7 @@ impl App {
         }
     }
 
-    /// Доска над головой; шест рисует сам питомец.
+    /// The board above the head; the pet draws the pole itself.
     pub(super) fn render_note(&mut self, visible: bool) {
         let Some(b) = &mut self.helper.board else { return };
         let p = &self.pet;
@@ -224,21 +224,21 @@ impl App {
         b.overlay.show(on);
     }
 
-    /// Слова в меню и рядом со значком: сколько осталось, что включено.
+    /// Text in the menu and next to the icon: how much is left, what is on.
     pub(super) fn word_helper(&mut self) {
         let unix = Self::unix();
         let left = self.aide.minutes(unix);
         let cup = match left {
-            Some(m) => format!(" {m} мин"),
-            None if self.aide.ready || self.pet.serving() => " Чай готов".into(),
+            Some(m) => format!(" {m} min"),
+            None if self.aide.ready || self.pet.serving() => " Tea is ready".into(),
             None => String::new(),
         };
         let quiet = if self.aide.quiet_until > unix {
-            format!("Тихо до {}", aide::hhmm(self.aide.quiet_until))
+            format!("Quiet until {}", aide::hhmm(self.aide.quiet_until))
         } else if self.aide.on_call() {
-            "Тихо: идёт созвон".into()
+            "Quiet: on a call".into()
         } else {
-            "Тихий режим".into()
+            "Quiet mode".into()
         };
         let all = format!("{cup}|{quiet}");
         if all == self.helper.title {
@@ -252,8 +252,8 @@ impl App {
         for i in &self.items {
             match i.tag() {
                 tag::TEA_MENU => i.setTitle(&NSString::from_str(&match left {
-                    Some(m) => format!("Чайный таймер: {m} мин"),
-                    None => "Чайный таймер".into(),
+                    Some(m) => format!("Tea timer: {m} min"),
+                    None => "Tea timer".into(),
                 })),
                 tag::QUIET_MENU => i.setTitle(&NSString::from_str(&quiet)),
                 tag::TEA_OFF => i.setHidden(left.is_none()),
@@ -277,9 +277,9 @@ impl App {
                 let s = self.helper.login.unwrap_or(State::Unavailable);
                 i.setHidden(s == State::Unavailable);
                 i.setTitle(&NSString::from_str(if s == State::Waiting {
-                    "Запускать при входе (разрешите в Системных настройках)"
+                    "Launch at login (allow it in System Settings)"
                 } else {
-                    "Запускать при входе"
+                    "Launch at login"
                 }));
                 matches!(s, State::On | State::Waiting)
             }
@@ -287,7 +287,7 @@ impl App {
         }
     }
 
-    /// Команды меню; `false` — не наша.
+    /// Menu commands; `false` means not ours.
     pub(super) fn helper_command(&mut self, t: isize) -> bool {
         let unix = Self::unix();
         match t {

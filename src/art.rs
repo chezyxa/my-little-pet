@@ -1,4 +1,4 @@
-//! Вся графика: тело, позы, костюмы, аксессуары и предметы.
+//! All the graphics: body, poses, costumes, accessories and props.
 
 mod places;
 
@@ -11,7 +11,7 @@ use std::f64::consts::{PI, TAU};
 pub mod extras;
 pub mod yard;
 
-/// Холст питомца и положение ступней на нём.
+/// The pet's canvas and where its feet are on it.
 pub const W: i32 = 104;
 pub const H: i32 = 104;
 pub const FEET_FROM_BOTTOM: i32 = 28;
@@ -42,17 +42,17 @@ struct Pose {
     lift: i32,
     squash: i32,
     legs: [i32; 4],
-    /// Высота рук относительно середины тела.
+    /// Arm height relative to the middle of the body.
     arm_l: i32,
     arm_r: i32,
     eyes: Eyes,
     look: (i32, i32),
-    /// 0 — стоит, 1 — сидит на полу, 2 — ноги свисают с края.
+    /// 0: standing, 1: sitting on the floor, 2: legs hanging over an edge.
     sit: u8,
     mouth: bool,
 }
 
-/// Квадратная волна 0/1.
+/// Square wave 0/1.
 fn sq(t: f64, hz: f64) -> i32 {
     ((t * hz).fract() < 0.5) as i32
 }
@@ -86,7 +86,7 @@ pub fn draw_ball(c: &mut Canvas, spin: f64) {
 
 pub fn draw(c: &mut Canvas, p: &Pet, w: &World) {
     c.clear();
-    // «Анимация на двойках»: поза меняется 12 раз в секунду.
+    // "Animation on twos": the pose changes 12 times a second.
     let t = (p.t * 12.0).floor() / 12.0;
     let clock = (p.clock * 12.0).floor() / 12.0;
     let teleport = p.act == Act::Balloon && p.costume == Costume::Wizard;
@@ -401,7 +401,7 @@ impl Pose {
     fn base(&self) -> i32 {
         self.lift + if self.sit > 0 { 1 } else { 4 }
     }
-    /// Верх головы.
+    /// Top of the head.
     fn top(&self) -> i32 {
         self.base() + 12 - self.squash
     }
@@ -420,7 +420,7 @@ fn body(c: &mut Canvas, o: &Pose) {
         let l = o.legs[i];
         match o.sit {
             0 => {
-                // Поднятая нога короче; ступня чуть темнее.
+                // A raised leg is shorter; the foot is slightly darker.
                 let foot = o.lift.min(0) + l.max(-2) + if o.lift > 1 { o.lift } else { 0 };
                 c.rect(u, foot, 2, (b - foot).max(0), 'O');
             }
@@ -465,7 +465,7 @@ fn body(c: &mut Canvas, o: &Pose) {
     }
 }
 
-/// То, что позади тела.
+/// Things behind the body.
 fn back(c: &mut Canvas, p: &Pet, o: &Pose, t: f64, clock: f64) {
     let (b, top) = (o.base(), o.top());
     let moving = matches!(p.act, Act::Run | Act::Skate | Act::Balloon | Act::Fall | Act::Surf);
@@ -473,7 +473,7 @@ fn back(c: &mut Canvas, p: &Pet, o: &Pose, t: f64, clock: f64) {
         Costume::Hero | Costume::King => {
             let (a, d) = if p.costume == Costume::Hero { ('r', 'R') } else { ('p', 'P') };
             if moving {
-                // Плащ развевается назад.
+                // The cape flutters backwards.
                 for i in 0..13 {
                     let y = top - 4 - i / 3 + wave(clock + i as f64 * 0.09, 2.0, 1.4);
                     c.rect(-9 - i, y - 6, 1, 8, if i % 4 == 3 { d } else { a });
@@ -564,7 +564,7 @@ fn back(c: &mut Canvas, p: &Pet, o: &Pose, t: f64, clock: f64) {
 fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
     let (b, top, s) = (o.base(), o.top(), o.wide());
     if p.act == Act::Sleep {
-        // Ночной колпак важнее любого костюма.
+        // The nightcap outranks any costume.
         c.sprite(
             -10,
             top - 1,
@@ -622,7 +622,7 @@ fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
                     "..PPPPPPPPPPPPPPPPPPPP..",
                 ],
             );
-            // Борода.
+            // Beard.
             c.sprite(-5, b - 1, &["wwwwwwwwww", ".wwwwwwww.", "..wwwsww..", "...wwww..."]);
         }
         Costume::Pirate => {
@@ -640,7 +640,7 @@ fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
                     ".rrrrrrrrrrrrrrrrrrrrrr.",
                 ],
             );
-            // Повязка на глазу.
+            // Eye patch.
             let v = top - 7 + o.look.1;
             c.rect(2 + o.look.0, v, 4, 4, 'k');
             c.line(3 + o.look.0, v + 3, 8, top - 3, 'k');
@@ -682,7 +682,7 @@ fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
             c.rect(-2, b + 4, 4, 1, 'r');
         }
         Costume::Ninja => {
-            // Маска с прорезью для глаз.
+            // Mask with an eye slit.
             c.rect(-9 - s, top - 3, 18 + 2 * s, 3, 'd');
             c.rect(-9 - s, b, 18 + 2 * s, 5 - o.squash.min(3), 'd');
             c.rect(-9 - s, top - 2, 18 + 2 * s, 1, 'r');
@@ -691,7 +691,7 @@ fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
             c.line(-10 - s, top - 3, -14, top - 5 - k, 'r');
         }
         Costume::Astronaut => {
-            // Прозрачный шлем: ободок вокруг головы.
+            // Transparent helmet: a rim around the head.
             let (l, r) = (-11 - s, 10 + s);
             c.rect(l + 2, top + 2, r - l - 3, 1, 'w');
             c.rect(l, b + 5, 1, top - b - 5, 'w');
@@ -739,7 +739,7 @@ fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
             );
         }
         Costume::Hero => {
-            // Маска вокруг глаз рисуется поверх лица, зрачки — белые прорези.
+            // The eye mask is drawn over the face; the pupils are white slits.
             let v = top - 7;
             c.rect(-9 - s, v - 1, 18 + 2 * s, 6, 'B');
             c.rect(-6 + o.look.0, v + 1 + o.look.1, 3, 2, 'w');
@@ -820,10 +820,10 @@ fn costume(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
     }
 }
 
-/// Костюм из файла: слои за телом или перед ним.
+/// A costume from a file: layers behind or in front of the body.
 fn skin(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64, behind: bool) {
     if let Some(s) = &p.skin {
-        // Колпак и шапки сценок важнее костюма из файла.
+        // The nightcap and scene hats outrank a costume from a file.
         let asleep = matches!(p.act, Act::Sleep | Act::Place(_));
         let fit = crate::skins::Fit { base: o.base(), squash: o.squash, wide: o.wide(), look: o.look, asleep };
         s.draw(c, &fit, clock, behind);
@@ -880,7 +880,7 @@ fn accessory(c: &mut Canvas, p: &Pet, o: &Pose, clock: f64) {
     }
 }
 
-/// Предметы в руках и перед телом.
+/// Props in the hands and in front of the body.
 fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
     let (b, top) = (o.base(), o.top());
     let (hu, hv) = o.hand(true);
@@ -891,7 +891,7 @@ fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
             c.rect(-8, 1, 16, 8, 's');
             c.rect(-8, 8, 16, 1, 'w');
             c.rect(-1, 4, 2, 2, 'o');
-            // Руки стучат по клавишам.
+            // The hands tap the keys.
             c.rect(-11, 1 + sq(t, 7.0), 3, 3, 'q');
             c.rect(8, 2 - sq(t, 7.0), 3, 3, 'q');
         }
@@ -924,7 +924,7 @@ fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
             let bend = if bite { 2 + sq(t, 6.0) } else { 0 };
             let (tu, tv) = (hu + 15, hv + 9 - bend);
             c.line(hu + 1, hv + 1, tu, tv, 'N');
-            // На краю леска уходит ниже кромки, на полу — остаётся над ней.
+            // On an edge the line drops below it; on the floor it stays above.
             let deep = if p.on_edge { -20 } else { 2 };
             let down = if t < 1.2 {
                 tv - ((tv - deep) as f64 * t / 1.2) as i32

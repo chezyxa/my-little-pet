@@ -1,12 +1,12 @@
-# Лягушка: комбинезон с капюшоном, который моргает.
-name: Лягушка
+# Frog: overalls with a hood that blinks.
+name: Frog
 author: My little pet
 
 color A = #8ed45a
 color B = #5fa83c
 color C = #dff2b0
 
-# Капюшон: верх головы и полоски по бокам лица.
+# Hood: top of the head and strips on both sides of the face.
 [head]
 y: -7
 AAAAAAAAAAAAAAAAAA
@@ -17,7 +17,7 @@ AB..............BA
 AB..............BA
 AB..............BA
 
-# Глаза на макушке. Четыре кадра открыты, пятый закрыт.
+# Eyes on top of the head. Open for four frames, closed on the fifth.
 [head]
 y: -1
 fps: 3
@@ -51,7 +51,7 @@ AAAAAA......AAAAAA
 ABBBBA......ABBBBA
 AAAAAA......AAAAAA
 
-# Живот.
+# Belly.
 [body]
 AABBBBBBBBBBBBBBAA
 AAACCCCCCCCCCCCAAA

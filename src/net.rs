@@ -1,5 +1,5 @@
-//! Сеть для гостей: UDP только внутри локальной сети, без шифрования и подписи.
-//! Любой пакет считается враждебным: всё, что не разобрано строго, молча отбрасывается.
+//! Network for guests: UDP inside the local network only, no encryption or signatures.
+//! Every packet is treated as hostile: anything that does not parse strictly is silently dropped.
 
 use crate::pet::{Accessory, Costume};
 use std::collections::HashMap;
@@ -7,10 +7,10 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 
 pub const GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 77, 33);
 pub const PORT: u16 = 47733;
-/// Все пакеты одной длины: ответ никогда не больше запроса.
+/// All packets have one length: a reply is never larger than the request.
 pub const SIZE: usize = 96;
 const VERSION: &str = "litpet/1";
-/// Пакетов в секунду с одного адреса и адресов в секунду.
+/// Packets per second from one address, and addresses per second.
 const PER_IP: u32 = 20;
 const MAX_IPS: usize = 32;
 
@@ -28,27 +28,27 @@ macro_rules! words {
 }
 
 words!(What {
-    // Всем: «я здесь и свободен» или «занят».
+    // To everyone: "I am here and free" or "busy".
     Free = "free",
     Busy = "busy",
-    // Гость: можно к вам? Хозяин: да или нет.
+    // Guest: may I visit? Host: yes or no.
     Ask = "ask",
     Yes = "yes",
     No = "no",
-    // Гость: ещё иду; уже за краем экрана. Хозяин в ответ: всё в силе.
+    // Guest: still walking; already past the screen edge. Host in reply: all is still on.
     Coming = "coming",
     Enter = "enter",
     Stay = "stay",
-    // Гость: отпустите домой.
+    // Guest: let me go home.
     Recall = "recall",
-    // Любой: визит окончен. Другой в ответ: понял.
+    // Either: the visit is over. The other in reply: got it.
     Bye = "bye",
     Done = "done",
 });
 
 pub type Outfit = (Costume, Accessory);
 
-/// `a` придумывает гость, `b` — хозяин; без обоих чисел в визит не вмешаться.
+/// `a` is chosen by the guest, `b` by the host; without both numbers no one can interfere with a visit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Msg {
     pub what: What,
@@ -93,7 +93,7 @@ impl Msg {
             from: hex(f.next()?)?,
             a: hex(f.next()?)?,
             b: hex(f.next()?)?,
-            // Незнакомый наряд из другой версии — просто без наряда.
+            // An unknown outfit from another version simply becomes no outfit.
             outfit: (
                 Costume::from_key(f.next()?).unwrap_or(Costume::None),
                 Accessory::from_key(f.next()?).unwrap_or(Accessory::None),
@@ -103,7 +103,7 @@ impl Msg {
     }
 }
 
-/// Фильтр на входе: свои ли адреса, не слишком ли часто, разбирается ли пакет.
+/// Input filter: is the address local, is it not too frequent, does the packet parse.
 pub struct Gate {
     port: u16,
     loopback: bool,
@@ -142,7 +142,7 @@ impl Gate {
 pub trait Net {
     fn poll(&mut self, now: f64) -> Vec<(SocketAddrV4, Msg)>;
     fn send(&mut self, to: SocketAddrV4, m: &Msg);
-    /// Объявление всем соседям.
+    /// Announcement to all neighbours.
     fn beacon(&mut self, m: &Msg);
 }
 
@@ -157,7 +157,7 @@ impl Udp {
     pub fn open(now: f64) -> std::io::Result<Udp> {
         let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, PORT))?;
         sock.set_nonblocking(true)?;
-        // TTL 1: пакеты не уходят дальше своей сети.
+        // TTL 1: packets never leave the local network.
         sock.set_ttl(1)?;
         sock.set_multicast_ttl_v4(1)?;
         sock.set_multicast_loop_v4(false)?;
@@ -169,12 +169,12 @@ impl Udp {
 impl Net for Udp {
     fn poll(&mut self, now: f64) -> Vec<(SocketAddrV4, Msg)> {
         if now - self.joined > 30.0 {
-            // Сеть могла смениться; «уже в группе» — не ошибка.
+            // The network may have changed; "already in the group" is not an error.
             self.joined = now;
             let _ = self.sock.join_multicast_v4(&GROUP, &Ipv4Addr::UNSPECIFIED);
         }
         let mut out = vec![];
-        // Лишний байт выдаёт слишком длинные пакеты.
+        // An extra byte gives away packets that are too long.
         let mut buf = [0u8; SIZE + 1];
         for _ in 0..128 {
             match self.sock.recv_from(&mut buf) {
@@ -186,7 +186,7 @@ impl Net for Udp {
         out
     }
 
-    // Потерянный пакет не страшен: всё важное повторяется, остальное решают таймауты.
+    // A lost packet is harmless: everything important repeats, timeouts handle the rest.
     fn send(&mut self, to: SocketAddrV4, m: &Msg) {
         let _ = self.sock.send_to(&m.encode(), to);
     }
@@ -196,7 +196,7 @@ impl Net for Udp {
     }
 }
 
-/// Сеть в памяти: теряет, повторяет и задерживает пакеты. Наружу не уходит ничего.
+/// An in-memory network: it loses, repeats and delays packets. Nothing goes outside.
 #[cfg(test)]
 pub mod fake {
     use super::*;
@@ -210,9 +210,9 @@ pub mod fake {
         pub delay: f64,
         pub now: f64,
         pub rng: Rng,
-        /// Отключённые машины.
+        /// Disconnected machines.
         pub dead: Vec<SocketAddrV4>,
-        /// Кто, кому, что и когда дойдёт.
+        /// Who, to whom, what, and when it arrives.
         pub wire: Vec<(f64, SocketAddrV4, SocketAddrV4, Vec<u8>)>,
         pub log: Vec<(SocketAddrV4, SocketAddrV4, Msg)>,
         nodes: Vec<SocketAddrV4>,
@@ -339,7 +339,7 @@ mod tests {
                 }
             }
             if let Some(m) = Msg::parse(&b) {
-                // Разобранное всегда можно без потерь отправить снова.
+                // Anything parsed can always be sent again without loss.
                 assert_eq!(Msg::parse(&m.encode()), Some(m));
             }
         }
@@ -356,7 +356,7 @@ mod tests {
         }
         assert_eq!((0..100).filter(|_| ok("192.168.1.5:47733", 0.5)).count(), PER_IP as usize - 1);
         assert!(ok("192.168.1.5:47733", 1.5));
-        // Поток с множества адресов не раздувает таблицу.
+        // A flood from many addresses does not bloat the table.
         assert!((0..200).filter(|i| ok(&format!("10.0.0.{i}:47733"), 1.6)).count() < MAX_IPS);
     }
 

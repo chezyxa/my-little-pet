@@ -3,7 +3,7 @@ name = "my-little-pet"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Пиксельный питомец, который живёт на рабочем столе macOS"
+description = "A pixel pet that lives on your macOS desktop"
 
 [dependencies]
 block2 = "0.6.2"

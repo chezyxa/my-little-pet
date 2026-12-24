@@ -1,5 +1,5 @@
-//! Программы как места: в терминале шахта, в браузере волна, в календаре поход.
-//! Здесь только соответствие, кэш и частицы; рисунки лежат в `art/places.rs`.
+//! Apps as places: a mine in the terminal, a wave in the browser, a hike in the calendar.
+//! Only the mapping, cache and particles are here; the art is in `art/places.rs`.
 
 use crate::pet::{Kind, Rng};
 use crate::world::{Support, World};
@@ -7,25 +7,25 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Place {
-    /// Терминал: шахтёр с киркой.
+    /// Terminal: a miner with a pickaxe.
     Mine,
-    /// Браузер: доска и волна.
+    /// Browser: a board and a wave.
     Wave,
-    /// Музыка: сцена с прожекторами.
+    /// Music: a stage with spotlights.
     Stage,
-    /// Календарь: палатка и костёр.
+    /// Calendar: a tent and a campfire.
     Camp,
-    /// Редактор кода: стройка из кубиков.
+    /// Code editor: building with blocks.
     Build,
-    /// Графика: мольберт и берет.
+    /// Graphics: an easel and a beret.
     Studio,
-    /// Почта и мессенджеры: почтальон.
+    /// Mail and messengers: a postman.
     Post,
-    /// Finder: путешественник с картой.
+    /// Finder: a traveller with a map.
     Trail,
 }
 
-/// Ключ подходит к самому идентификатору и к его продолжениям через точку или дефис.
+/// A key matches the identifier itself and its continuations after a dot or hyphen.
 const APPS: &[(Place, &[&str])] = &[
     (Place::Mine, &[
         "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
@@ -74,7 +74,7 @@ impl Place {
         APPS.iter().find(|(_, keys)| keys.iter().any(|k| fits(k))).map(|a| a.0)
     }
 
-    /// Место под ногами: программа окна, а на полу и Dock — активная программа.
+    /// The place underfoot: the window's app, or the active app on the floor and Dock.
     pub fn under(on: Option<Support>, w: &World) -> Option<Place> {
         match on? {
             Support::Window(id) => w.places.get(w.window(id)?.pid),
@@ -90,10 +90,10 @@ impl Place {
     }
 }
 
-/// Сколько опросов подряд ждать имя у только что запущенной программы.
+/// How many polls in a row to wait for the name of an app that has just started.
 const TRIES: u8 = 20;
 
-/// Места программ по pid. Систему спрашиваем один раз на программу.
+/// App places by pid. The system is asked once per app.
 #[derive(Default, Clone)]
 pub struct Places(HashMap<i32, (Option<Place>, u8)>);
 
@@ -102,7 +102,7 @@ impl Places {
         self.0.get(&pid)?.0
     }
 
-    /// Оставить только эти программы и узнать новые.
+    /// Keep only these apps and look up new ones.
     pub fn sync(&mut self, pids: &[i32], bundle: impl Fn(i32) -> Option<String>) {
         self.0.retain(|pid, _| pids.contains(pid));
         for &pid in pids {
@@ -117,21 +117,21 @@ impl Places {
     }
 }
 
-/// Период удара киркой и момент, когда она касается породы.
+/// The pickaxe swing period and the moment it touches the rock.
 pub const SWING: f64 = 1.0;
 pub const HIT: f64 = 0.5;
-/// Письмо летит в ящик раз в столько секунд.
+/// A letter flies into the mailbox once every this many seconds.
 pub const MAIL: f64 = 3.0;
-/// Кубик ставится раз в столько секунд.
+/// A block is placed once every this many seconds.
 pub const BLOCK: f64 = 2.0;
 pub const BLOCKS: usize = 5;
 
-/// Частица: вид, место относительно ступней, скорость, время жизни.
+/// A particle: kind, place relative to the feet, velocity, lifetime.
 pub type Bit = (Kind, f64, f64, f64, f64, f64);
 
-/// Частицы сценки и пауза до следующих.
+/// Scene particles and the pause before the next ones.
 pub fn emit(pl: Place, t: f64, rng: &mut Rng) -> (f64, Vec<Bit>) {
-    // Сколько осталось до следующего момента `at` в цикле `every`.
+    // How much is left until the next moment `at` in the `every` cycle.
     let until = |every: f64, at: f64| (at - t).rem_euclid(every).max(0.02);
     let r = rng.range(-1.0, 1.0);
     match pl {
@@ -145,7 +145,7 @@ pub fn emit(pl: Place, t: f64, rng: &mut Rng) -> (f64, Vec<Bit>) {
                 bits.push((Kind::Spark, 18.0, 9.0, rng.range(-90.0, 20.0), rng.range(-120.0, -40.0), 0.5));
             }
             for c in [1, 5] {
-                // Осколки руды: золото и алмазы.
+                // Ore shards: gold and diamonds.
                 bits.push((Kind::Confetti(c), 19.0, 9.0, rng.range(-80.0, 50.0), rng.range(-170.0, -90.0), 0.9));
             }
             (until(SWING, HIT).max(0.25), bits)
@@ -199,11 +199,11 @@ mod tests {
             ("com.figma.Desktop", Some(Place::Studio)),
             ("ru.keepcoder.Telegram", Some(Place::Post)),
             ("com.apple.finder", Some(Place::Trail)),
-            // Похожее начало — ещё не та же программа.
+            // A similar beginning does not make it the same app.
             ("com.apple.MusicMaker", None),
             ("com.apple", None),
             ("", None),
-            ("программа.почта", None),
+            ("app.mäil", None),
         ] {
             assert_eq!(Place::of(id), want, "{id}");
         }
@@ -236,7 +236,7 @@ mod tests {
         assert_eq!((c.get(1), c.get(2), c.get(3)), (Some(Place::Mine), None, None));
         c.sync(&[2], ask);
         assert_eq!(c.0.len(), 1);
-        // Тот же pid мог достаться другой программе.
+        // The same pid may have gone to another app.
         c.sync(&[1], |_| Some("com.apple.Safari".into()));
         assert_eq!(c.get(1), Some(Place::Wave));
     }
@@ -272,7 +272,7 @@ mod tests {
         assert_eq!(Place::under(None, &w), None);
     }
 
-    /// Частицы не сыплются потоком при любой частоте кадров.
+    /// Particles do not pour out in a flood at any frame rate.
     #[test]
     fn particles_stay_sparse() {
         for pl in Place::ALL {
@@ -290,7 +290,7 @@ mod tests {
                     t += 1.0 / fps;
                 }
                 assert!(n <= 90, "{pl:?}: {n}");
-                assert!(n > 0 || pl == Place::Trail, "{pl:?} без частиц при {fps}");
+                assert!(n > 0 || pl == Place::Trail, "{pl:?} has no particles at {fps}");
             }
         }
     }

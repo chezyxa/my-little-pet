@@ -1,4 +1,4 @@
-//! Отладочный лист спрайтов: `my-little-pet --sheet out.bmp`. Работает без окон.
+//! Debug sprite sheet: `my-little-pet --sheet out.bmp`. Works without windows.
 
 use crate::art;
 use crate::canvas::Canvas;
@@ -34,7 +34,7 @@ pub fn bmp(path: &str, w: i32, h: i32, px: &[[u8; 4]]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Портрет для иконки приложения.
+/// Portrait for the app icon.
 pub fn icon(path: &str, costume: Costume) -> std::io::Result<()> {
     let mut c = art::pet_canvas();
     portrait(&mut c, costume);
@@ -79,7 +79,7 @@ pub fn write(path: &str) -> std::io::Result<()> {
     ] {
         cells.push((Place(at), t, Costume::None, Accessory::None, true));
     }
-    // Характер: сова днём, программист, доверчивый, прячет глаза, программист в костюме, за ноутбуком.
+    // Character: owl by day, programmer, trusting, hiding its eyes, programmer in a costume, at a laptop.
     let first = cells.len();
     for a in [Idle, Idle, Idle, Idle, Idle, Laptop] {
         cells.push((a, 0.3, Costume::None, Accessory::None, false));
@@ -109,7 +109,7 @@ pub fn write(path: &str) -> std::io::Result<()> {
         p.accessory = acc;
         p.dur = 99.0;
         p.support = Some(Support::Floor);
-        // Прокрутить частицы, не давая физике сменить позу.
+        // Run the particles without letting physics change the pose.
         for k in 0..(t * 60.0) as i32 {
             p.t = k as f64 / 60.0;
             p.tick_particles(&world, 1.0 / 60.0);
@@ -125,7 +125,7 @@ pub fn write(path: &str) -> std::io::Result<()> {
         for y in 0..ch {
             for x in 0..cw {
                 let s = c.px[((y + 24) * art::W + x + 14) as usize];
-                // Слева тёмный фон, справа светлый — проверка читаемости.
+                // Dark background on the left, light on the right, to check readability.
                 let bg: i32 = if x < cw / 2 { 70 } else { 225 };
                 let a = 255 - s[3] as i32;
                 let mix = |v: u8| (v as i32 + bg * a / 255).min(255) as u8;
@@ -137,7 +137,7 @@ pub fn write(path: &str) -> std::io::Result<()> {
     bmp(path, w, h, &out)
 }
 
-/// Хозяйство: дописывает снизу свои ряды и возвращает их высоту.
+/// Household: appends its rows at the bottom and returns their height.
 fn home_rows(out: &mut Vec<[u8; 4]>, w: i32) -> i32 {
     use crate::art::yard::{self, HouseLook};
     use crate::home::{FlowerLook, HOUSE_DONE, Home, Season};

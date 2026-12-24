@@ -1,4 +1,4 @@
-//! Домик, цветок, находки и позы для хозяйственных дел.
+//! House, flower, finds and poses for chores.
 
 use super::{Eyes, Pose, sq, wave};
 use crate::canvas::Canvas;
@@ -21,15 +21,15 @@ pub fn flower_canvas() -> Canvas {
 pub struct HouseLook {
     pub stage: u8,
     pub left: bool,
-    /// Питомец внутри: окно горит.
+    /// The pet is inside: the window is lit.
     pub lit: bool,
     pub decor: [Option<usize>; 3],
     pub season: Season,
-    /// Гирлянда: какие огоньки сейчас горят.
+    /// Garland: which lights are on right now.
     pub lights: Option<bool>,
 }
 
-/// Питомец уже скрылся за дверью.
+/// The pet has already gone through the door.
 pub fn inside(p: &Pet) -> bool {
     p.act == Act::Home && p.t > 0.4
 }
@@ -41,12 +41,12 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
     if n == 0 {
         return;
     }
-    // Фундамент.
+    // Foundation.
     for u in -18..18 {
         c.rect(u, 0, 1, 2, if (u + 18) % 6 == 5 { 'S' } else { 's' });
     }
     if n == 1 {
-        // Стопка досок и ведро с гвоздями.
+        // A stack of planks and a bucket of nails.
         for (i, u) in [-12, -11, -13].into_iter().enumerate() {
             c.rect(u, 2 + 2 * i as i32, 18, 2, if i % 2 == 0 { 't' } else { 'n' });
             c.rect(u, 2 + 2 * i as i32, 1, 2, 'N');
@@ -71,7 +71,7 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
         }
     }
     if (3..5).contains(&n) {
-        // Пустые проёмы.
+        // Empty openings.
         c.rect(-11, 2, 10, 11, 'k');
         c.rect(3, 9, 9, 6, 'k');
     }
@@ -87,7 +87,7 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
         c.rect(6, 30, 7, 1, 'S');
     }
     if n >= 4 {
-        // Черепица ступенями; у недостроенной крыши видны дранки.
+        // Stepped tiles; the unfinished roof shows its laths.
         for i in 0..11 {
             let half = 20 - i * 17 / 10;
             for u in -half..half {
@@ -107,7 +107,7 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
         let glass = if l.lit { 'y' } else { 'B' };
         c.rect(3, 9, 9, 6, glass);
         if l.lit {
-            // Спящая макушка в окне.
+            // The top of a sleeping head in the window.
             c.rect(4, 9, 7, 4, 'o');
             c.rect(5, 11, 2, 1, 'k');
             c.rect(8, 11, 2, 1, 'k');
@@ -117,7 +117,7 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
         }
     }
     if n >= 6 {
-        // Сердечко на фронтоне.
+        // A little heart on the gable.
         c.sprite(-3, 18, &["yy.yy", "yyyyy", ".yyy.", "..y.."]);
     }
     if n >= 6 {
@@ -125,7 +125,7 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
     }
     for (i, u) in [(0, 3), (1, 12), (2, -21)] {
         if let Some(f) = l.decor[i].filter(|_| n >= 3).and_then(|f| finds::ALL.get(f)) {
-            // Свой контур, чтобы вещица не сливалась со стеной.
+            // Its own outline, so the item does not blend into the wall.
             rim(c, u, 0, f.art);
             c.sprite(u, 0, f.art);
         }
@@ -133,11 +133,11 @@ pub fn house(c: &mut Canvas, l: HouseLook) {
     c.outline();
 }
 
-/// Снег, цветы, листья и гирлянда на готовом домике.
+/// Snow, flowers, leaves and a garland on the finished house.
 fn season(c: &mut Canvas, l: HouseLook) {
     match l.season {
         Season::Winter => {
-            // Шапка на крыше, трубе и сугробы.
+            // Snow cap on the roof and chimney, and snowdrifts.
             for i in 7..11 {
                 let half = 20 - i * 17 / 10;
                 c.rect(-half, 16 + i, 2 * half, 1, 'w');
@@ -155,7 +155,7 @@ fn season(c: &mut Canvas, l: HouseLook) {
             c.sprite(-23, 0, &[".yy...", ".yy.mm", "..g.mm", "..ggg."]);
         }
         Season::Summer => {
-            // Подсолнух у стены.
+            // Sunflower by the wall.
             c.sprite(14, 0, &["..yyy..", ".yyNyy.", ".yNNNy.", ".yyNyy.", "..yyy..", "...g...", ".gggg..", "...ggg.", "...g...", "...g..."]);
         }
         Season::Autumn => {
@@ -183,12 +183,12 @@ pub fn porch_canvas() -> Canvas {
 pub struct PorchLook {
     pub n: u8,
     pub left: bool,
-    /// Темно: фонарь горит.
+    /// It is dark: the lantern is lit.
     pub night: bool,
     pub snow: bool,
 }
 
-/// Мебель; u = 27 — стена домика.
+/// Furniture; u = 27 is the house wall.
 pub fn porch(c: &mut Canvas, l: PorchLook) {
     c.clear();
     c.flip = l.left;
@@ -259,14 +259,14 @@ pub fn flower(c: &mut Canvas, l: FlowerLook) {
     c.rect(-4, 5, 8, 1, 'N');
     let green = if l.droop == 2 { 'Y' } else { 'g' };
     if l.stage == 0 {
-        // Холмик и табличка.
+        // A mound and a marker.
         c.rect(-2, 6, 3, 1, 'N');
         c.rect(3, 6, 1, 5, 'n');
         c.sprite(1, 9, &["wwwww", "wwgww", "wwwww"]);
         return c.outline();
     }
     let tall = [0, 3, 7, 10, 12, 14][l.stage.min(5) as usize];
-    // Стебель: поникший загибается вбок.
+    // Stem: a drooping one bends sideways.
     let bend = l.droop as i32;
     let mut tip = (0, 6);
     for i in 0..tall {
@@ -312,7 +312,7 @@ pub fn flower(c: &mut Canvas, l: FlowerLook) {
     c.outline();
 }
 
-/// Находка на леске: верхним краем к крючку.
+/// A find on the line: top edge at the hook.
 pub fn hang(c: &mut Canvas, find: usize, u: i32, v: i32) {
     if let Some(f) = finds::ALL.get(find) {
         c.sprite(u - f.art[0].len() as i32 / 2, v - f.art.len() as i32, f.art);
@@ -351,7 +351,7 @@ pub(super) fn pose(act: Act, o: &mut Pose, t: f64) {
     }
 }
 
-/// Молоток занесён.
+/// The hammer is raised.
 fn swing(t: f64) -> bool {
     (t * 2.0).fract() < 0.55
 }
@@ -366,18 +366,18 @@ pub(super) fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
             } else {
                 c.line(hu + 2, hv + 1, hu + 8, hv + 1, 'n');
                 c.sprite(hu + 7, hv - 3, &["SSS", "sss", "sss", "sss", "sss", "SSS"]);
-                // Искры от удара.
+                // Sparks from the blow.
                 c.sprite(hu + 6, hv - 6, &["y...y", ".y.y."]);
             }
             c.rect(hu, hv, 3, 3, 'q');
         }
         Act::Plant => {
             if t < 2.0 {
-                // Семечко в лапе, потом падает.
+                // A seed in the paw, then it falls.
                 let v = if t < 1.0 { hv + 3 } else { hv + 3 - ((t - 1.0) * 10.0) as i32 };
                 c.sprite(hu + if t < 1.0 { 0 } else { 5 }, v, &[".n.", "nnN", ".N."]);
             } else {
-                // Лопатка.
+                // Trowel.
                 let k = sq(t, 3.0);
                 c.line(hu + 2, hv + 2, hu + 6, 4 + k, 'n');
                 c.sprite(hu + 5, k, &["sss", "sss", "SsS", ".S."]);
@@ -385,7 +385,7 @@ pub(super) fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
             }
         }
         Act::Water => {
-            // Наклон, пока льётся.
+            // Tilted while pouring.
             if t > 0.6 && t < 4.4 {
                 c.sprite(hu + 2, hv - 2, &[".BB.......", "B.bbb.....", "B.bcbbb...", ".Bbbbbbb.b", "..bbbbbbbb", "...bbbb.bb", ".....b...."]);
             } else {
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn every_look_fits_its_canvas() {
-        // Рисуем на большом холсте и смотрим, что за рамки ничего не вышло.
+        // Draw on a large canvas and check that nothing went outside the frame.
         let fits = |c: &Canvas, (w, h): (i32, i32)| {
             for (i, p) in c.px.iter().enumerate().filter(|(_, p)| p[3] == 255) {
                 let (x, y) = (i as i32 % 100, i as i32 / 100);
@@ -428,7 +428,7 @@ mod tests {
                     fits(&c, HOUSE);
                 }
             }
-            assert_ne!(last, c.px, "стадия {stage} не отличается");
+            assert_ne!(last, c.px, "stage {stage} looks no different");
             last.clone_from(&c.px);
         }
         for stage in 0..=5 {

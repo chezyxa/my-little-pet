@@ -1,4 +1,4 @@
-//! Тихие звуки, синтезированные на месте: файлов нет, по умолчанию выключены.
+//! Quiet sounds synthesised on the spot: no files, off by default.
 
 use objc2::AnyThread;
 use objc2::rc::Retained;
@@ -18,7 +18,7 @@ pub enum Sfx {
 const ALL: [Sfx; 5] = [Sfx::Step, Sfx::Land, Sfx::Squeak, Sfx::Bubble, Sfx::Ding];
 const RATE: u32 = 22_050;
 
-/// Отсчёты от −1 до 1.
+/// Samples from −1 to 1.
 fn wave(s: Sfx) -> Vec<f64> {
     let (len, f): (f64, fn(f64) -> f64) = match s {
         Sfx::Step => (0.05, |t| (TAU * (190.0 - 1400.0 * t) * t).sin() * (-t * 90.0).exp() * 0.5),
@@ -31,7 +31,7 @@ fn wave(s: Sfx) -> Vec<f64> {
         }),
     };
     let n = (len * RATE as f64) as usize;
-    // Последние миллисекунды гасим, чтобы не щёлкало.
+    // Fade out the last milliseconds so it does not click.
     (0..n).map(|i| f(i as f64 / RATE as f64) * ((n - i) as f64 / 60.0).min(1.0)).collect()
 }
 

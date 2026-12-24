@@ -1,4 +1,4 @@
-//! Чай, посылка, разминка и прочие новые позы; доска таблички и сезонные частицы.
+//! Tea, parcel, stretching and other newer poses; the sign board and seasonal particles.
 
 use super::{Eyes, Pose, sq, wave};
 use crate::canvas::Canvas;
@@ -42,7 +42,7 @@ pub(super) fn pose(a: Act, o: &mut Pose, t: f64) {
             o.squash = 1;
             o.eyes = Eyes::Happy;
         }
-        // Зевает, тянется вверх, потом в стороны.
+        // Yawns, stretches up, then sideways.
         _ => {
             o.eyes = Eyes::Closed;
             if t < 2.0 {
@@ -68,7 +68,7 @@ pub(super) fn front(c: &mut Canvas, a: Act, o: &Pose, t: f64) {
     let (hu, hv) = o.hand(true);
     match a {
         Act::Brew => {
-            // Горелка и чайник; крышка подпрыгивает, когда закипел.
+            // Burner and kettle; the lid bounces once it boils.
             c.sprite(14, 0, &[".S......S.", ".SSSSSSSS.", "..k....k..", ".kk....kk."]);
             c.rect(18, 1, 2, 1 + sq(t, 7.0), 'y');
             c.rect(17, 1, 1, 1, 'r');
@@ -84,7 +84,7 @@ pub(super) fn front(c: &mut Canvas, a: Act, o: &Pose, t: f64) {
         Act::Unbox => {
             c.sprite(10, 0, &BOX);
             if t >= 1.6 {
-                // Открытые створки и что-то блестящее.
+                // Open flaps and something shiny.
                 c.rect(11, 7, 10, 1, 'k');
                 c.line(10, 8, 7, 10, 'n');
                 c.line(21, 8, 24, 10, 'n');
@@ -95,7 +95,7 @@ pub(super) fn front(c: &mut Canvas, a: Act, o: &Pose, t: f64) {
     }
 }
 
-/// Коробка над головой по дороге.
+/// The box carried overhead on the way.
 pub(super) fn cargo(c: &mut Canvas, o: &Pose) {
     c.sprite(-6, o.top() + 1, &BOX);
     for u in [-9, 6] {
@@ -103,20 +103,20 @@ pub(super) fn cargo(c: &mut Canvas, o: &Pose) {
     }
 }
 
-/// Уместна ли табличка в этой позе.
+/// Whether the sign suits this pose.
 pub fn sign_up(p: &Pet) -> bool {
     p.support.is_some() && !matches!(p.act, Act::Flip | Act::Dizzy | Act::Skate | Act::Run) && !p.cargo
 }
 
-/// Нижний край доски над ступнями.
+/// Bottom edge of the board above the feet.
 pub const POLE: i32 = 33;
 
-/// Шест за спиной питомца; доска — отдельное окно.
+/// The pole behind the pet; the board is a separate window.
 pub fn pole(c: &mut Canvas) {
     c.rect(-1, 6, 2, POLE - 6, 'n');
 }
 
-/// Деревянная доска под текст.
+/// Wooden board behind the text.
 pub fn board(w: i32, h: i32) -> Canvas {
     let mut c = Canvas::new(w, h, 0, h);
     c.rect(1, 1, w - 2, h - 2, 'n');

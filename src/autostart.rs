@@ -1,4 +1,4 @@
-//! Запуск при входе в систему через SMAppService (macOS 13+). Включает только пользователь из меню.
+//! Launch at login through SMAppService (macOS 13+). Only the user turns it on, from the menu.
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
@@ -12,9 +12,9 @@ unsafe extern "C" {}
 pub enum State {
     Off,
     On,
-    /// Включено, но macOS ждёт согласия в «Объектах входа».
+    /// Enabled, but macOS is waiting for approval in Login Items.
     Waiting,
-    /// Старая macOS или запуск не из .app.
+    /// Old macOS, or not running from an .app.
     Unavailable,
 }
 
@@ -41,7 +41,7 @@ pub fn set(on: bool) -> State {
             if on { msg_send![&s, registerAndReturnError: none] } else { msg_send![&s, unregisterAndReturnError: none] }
         };
         if !ok.as_bool() {
-            eprintln!("автозапуск: macOS отказала");
+            eprintln!("launch at login: macOS refused");
         }
     }
     state()

@@ -1,12 +1,12 @@
-//! Рисунки сценок «программа — это место»: позы, головные уборы и декорации.
-//! Декорации стоят перед лицом (u > 0) и помещаются в холст питомца.
+//! Art for the "an app is a place" scenes: poses, hats and scenery.
+//! Scenery stands in front of the face (u > 0) and fits the pet's canvas.
 
 use super::{Eyes, Pose, sq, wave};
 use crate::canvas::{Canvas, color};
 use crate::places::{BLOCK, BLOCKS, HIT, MAIL, Place, SWING};
 use std::f64::consts::PI;
 
-/// Полупрозрачный пиксель; рисовать до непрозрачных.
+/// A translucent pixel; draw before opaque ones.
 fn glow(c: &mut Canvas, u: i32, v: i32, ch: char, a: u8) {
     if let Some(k) = color(ch) {
         let m = |x: u8| (x as u16 * a as u16 / 255) as u8;
@@ -14,17 +14,17 @@ fn glow(c: &mut Canvas, u: i32, v: i32, ch: char, a: u8) {
     }
 }
 
-/// Кирка опущена на породу.
+/// The pickaxe has come down on the rock.
 fn struck(t: f64) -> bool {
     (HIT..HIT + 0.25).contains(&t.rem_euclid(SWING))
 }
 
-/// Осматривается в подзорную трубу.
+/// Looks around through a spyglass.
 fn scouting(t: f64) -> bool {
     t.rem_euclid(5.0) > 2.8
 }
 
-/// Сколько кубиков уже стоит.
+/// How many blocks are already in place.
 fn built(t: f64) -> usize {
     ((t / BLOCK) as usize).min(BLOCKS)
 }
@@ -53,7 +53,7 @@ pub(super) fn pose(o: &mut Pose, pl: Place, t: f64) {
             o.eyes = if t % 4.0 > 2.0 { Eyes::Happy } else { Eyes::Closed };
         }
         Place::Camp => {
-            // Сначала ставит палатку, потом сидит у костра.
+            // First pitches the tent, then sits by the fire.
             if t < 3.0 {
                 o.look = (-2, 0);
                 o.arm_l = 2 + 3 * sq(t, 2.0);
@@ -102,7 +102,7 @@ pub(super) fn pose(o: &mut Pose, pl: Place, t: f64) {
     }
 }
 
-/// Головной убор на время сценки важнее костюма.
+/// The scene's hat outranks the costume while it lasts.
 pub(super) fn hat(c: &mut Canvas, pl: Place, o: &Pose) {
     let (b, top, s) = (o.base(), o.top(), o.wide());
     match pl {
@@ -118,13 +118,13 @@ pub(super) fn hat(c: &mut Canvas, pl: Place, o: &Pose) {
             ]);
         }
         Place::Wave => {
-            // Маска для ныряния на лбу и трубка.
+            // Diving mask on the forehead and a snorkel.
             c.rect(-9 - s, top - 1, 18 + 2 * s, 2, 'd');
             c.sprite(-7, top - 1, &["..yyyyyyyyyy..", ".yccwccccwccy.", ".ycwccccwcccy.", ".yccccyyccccy.", "..yyyy..yyyy.."]);
             c.sprite(-13, top - 5, &["rr..", "yy..", "rr..", "rr..", "rr..", "rrr.", ".rrr"]);
         }
         Place::Stage => {
-            // Ирокез.
+            // Mohawk.
             c.sprite(-7, top - 1, &[
                 "......m..m....",
                 "...m..mm.mm...",
@@ -197,7 +197,7 @@ pub(super) fn hat(c: &mut Canvas, pl: Place, o: &Pose) {
     }
 }
 
-/// Высота воды в столбце u: у краёв сходит на нет, сзади поднимается гребень.
+/// Water height in column u: fades out at the edges, a crest rises at the back.
 fn water(u: i32, t: f64, crest: f64) -> i32 {
     let x = u as f64;
     let edge = ((36.0 - x.abs()) / 6.0).clamp(0.0, 1.0);
@@ -213,7 +213,7 @@ fn sea(c: &mut Canvas, t: f64, crest: f64) {
             let ch = match h - v {
                 1 => 'w',
                 2 => 'c',
-                // Косые блики бегут по волне.
+                // Slanted glints run along the wave.
                 d if d > 3 && (u + v * 2 + (t * 9.0) as i32).rem_euclid(13) < 2 => 'c',
                 _ if v < h / 3 => 'B',
                 _ => 'b',
@@ -223,7 +223,7 @@ fn sea(c: &mut Canvas, t: f64, crest: f64) {
     }
 }
 
-/// Что нарисовано на мольберте: автопортрет на закате.
+/// What is on the easel: a self-portrait at sunset.
 const PICTURE: [&str; 11] = [
     "ccccccccccccyycc",
     "ccwwccccccyyyyyc",
@@ -257,12 +257,12 @@ fn block(c: &mut Canvas, i: usize, u: i32, v: i32) {
     c.sprite(u + 3, v + 2, sign);
 }
 
-/// Всё, что позади тела.
+/// Everything behind the body.
 pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
     let top = o.top();
     match pl {
         Place::Mine => {
-            // Луч фонаря.
+            // Lamp beam.
             for i in 0..26 {
                 let half = 1 + i / 4;
                 for v in -half..=half {
@@ -286,7 +286,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
         }
         Place::Wave => sea(c, t, 15.0),
         Place::Stage => {
-            // Лучи прожекторов качаются и меняют цвет.
+            // Spotlight beams sway and change colour.
             for (i, u0) in [-25, 25].into_iter().enumerate() {
                 let ch = ['m', 'c', 'y'][((t * 0.8) as usize + i) % 3];
                 let aim = wave(t, 0.35, 9.0) * if i == 0 { 1 } else { -1 };
@@ -314,7 +314,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
             }
         }
         Place::Camp => {
-            // Палатка: свёрток, каркас, готовая.
+            // Tent: bundle, frame, finished.
             if t < 0.8 {
                 c.sprite(-34, 0, &["..bbbbbbbbbbbbb..", ".bbbybbbbbbbybbb.", ".BBBYBBBBBBBYBBB."]);
             } else if t < 1.8 {
@@ -328,7 +328,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
                     let half = (20 - v) * 13 / 20;
                     c.rect(-26 - half, v, half * 2 + 1, 1, 'b');
                     c.rect(-26 - half, v, 2, 1, 'c');
-                    // Вход с отогнутым пологом.
+                    // Entrance with the flap folded back.
                     let door = ((13 - v) / 2).max(0);
                     c.rect(-26 - door, v, door * 2 + 1, 1, 'B');
                     c.rect(-26 - door, v, door.min(2), 1, 'y');
@@ -363,7 +363,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
             c.rect(15, 6, 21, 2, 'n');
             c.rect(16, 8, 20, 15, 'N');
             c.rect(17, 9, 18, 13, 'w');
-            // Картина проступает сверху вниз.
+            // The picture appears from top to bottom.
             let done = (t / 9.0 * (11 * 16) as f64) as usize;
             for (j, row) in PICTURE.iter().enumerate() {
                 let n = done.saturating_sub(j * 16).min(16);
@@ -371,7 +371,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
             }
         }
         Place::Post => {
-            // Почтовый ящик; флажок поднимается, когда письмо внутри.
+            // Mailbox; the flag goes up when a letter is inside.
             c.rect(27, 0, 3, 10, 'n');
             c.sprite(22, 9, &[
                 "...rrrrrrr...",
@@ -393,7 +393,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
             }
         }
         Place::Trail => {
-            // Указатель на развилке.
+            // Signpost at a fork.
             c.rect(25, 0, 2, 25, 'n');
             c.rect(26, 0, 1, 25, 'N');
             c.sprite(18, 17, &["ttttttttttttttt..", "tNtNNNtNNtNNtttt.", "tttttttttttttttt.", "ttttttttttttttt.."]);
@@ -403,7 +403,7 @@ pub(super) fn back(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
     }
 }
 
-/// Предметы в руках и перед телом.
+/// Props in the hands and in front of the body.
 pub(super) fn front(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
     let (b, top) = (o.base(), o.top());
     let (hu, hv) = o.hand(true);
@@ -422,7 +422,7 @@ pub(super) fn front(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
             c.rect(hu, hv, 3, 3, 'q');
         }
         Place::Wave => {
-            // Доска и ближняя вода, прикрывающая её низ.
+            // The board and the near water covering its bottom.
             c.sprite(-15, o.lift - 3, &["...........................yyy", "yyyyyyyyrryyyyyyyyyyyyyyyyyyy.", ".YYYYYYYrrYYYYYYYYYYYYYYYYY..."]);
             sea(c, t + 1.0, 0.0);
         }
@@ -433,7 +433,7 @@ pub(super) fn front(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
                 let on = (i + (t * 4.0) as i32) % 2 == 0;
                 c.rect(-31 + i * 6, 1, 2, 1, if on { 'y' } else { 'Y' });
             }
-            // Микрофон на стойке.
+            // Microphone on a stand.
             c.rect(12, 4, 7, 1, 'S');
             c.rect(15, 4, 1, 12, 's');
             c.line(15, 15, 13, 17, 's');
@@ -448,7 +448,7 @@ pub(super) fn front(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
                 _ => &[".....r...", ".r..rr...", ".rr.rrr..", "rrrryyrr.", "rryyyyrr.", "rryywyyrr", ".ryywwyr."],
             };
             c.sprite(17, 3, fire);
-            // Зефир на палочке.
+            // Marshmallow on a stick.
             c.line(hu + 1, hv + 1, hu + 9, hv + 7, 'n');
             c.sprite(hu + 8, hv + 6, &["www", "wtw", "ttt"]);
             c.rect(hu, hv, 3, 3, 'q');
@@ -456,7 +456,7 @@ pub(super) fn front(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
         Place::Build => {
             let i = built(t);
             if i < BLOCKS && t % BLOCK > 0.5 {
-                // Следующий кубик несёт над каской.
+                // Carries the next block above the hard hat.
                 block(c, i, -5, top + 6);
                 c.line(lu + 1, lv + 2, -6, top + 7, 'o');
                 c.line(hu + 1, hv + 2, 5, top + 7, 'o');
@@ -471,11 +471,11 @@ pub(super) fn front(c: &mut Canvas, pl: Place, o: &Pose, t: f64) {
             c.rect(lu + 1, lv - 1, 3, 3, 'q');
         }
         Place::Post => {
-            // Сумка через плечо.
+            // Shoulder bag.
             c.line(8, b + 4, -8, b + 1, 'N');
             c.line(8, b + 3, -8, b, 'N');
             c.sprite(-17, b - 3, &["..wwwww....", ".nnwwwwnnn.", "nnnnnnnnnnn", "nNNNNNNNNNn", "nnnnnyynnnn", "nnnnnyynnnn", "nnnnnnnnnnn", ".NNNNNNNNN."]);
-            // Письмо в руке, затем летит в ящик.
+            // The letter is in hand, then flies into the mailbox.
             let k = ((t % MAIL - 1.8) / 1.0).clamp(0.0, 1.0);
             if k < 1.0 {
                 let u = hu + (k * 8.0) as i32;
@@ -517,7 +517,7 @@ mod tests {
     use crate::places::Place;
     use crate::world::World;
 
-    /// Ни один кадр сценки не упирается в край холста, а тело видно всегда.
+    /// No scene frame touches the canvas edge, and the body is always visible.
     #[test]
     fn scenes_fit_the_canvas() {
         let mut c = art::pet_canvas();
@@ -537,7 +537,7 @@ mod tests {
                         }
                     }
                     let body = c.px.iter().filter(|q| **q == [0xd9, 0x77, 0x57, 255]).count();
-                    assert!(body > 40, "{pl:?} t={}: тело закрыто ({body})", p.t);
+                    assert!(body > 40, "{pl:?} t={}: body is covered ({body})", p.t);
                 }
             }
         }

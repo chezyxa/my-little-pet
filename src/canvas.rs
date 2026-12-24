@@ -1,5 +1,5 @@
-//! Крошечный программный растр: пиксель-арт рисуется в логических пикселях,
-//! а macOS увеличивает его без сглаживания.
+//! A tiny software bitmap: pixel art is drawn in logical pixels,
+//! and macOS scales it up without smoothing.
 
 pub type Rgba = [u8; 4];
 
@@ -7,7 +7,7 @@ pub const fn rgb(hex: u32) -> Rgba {
     [(hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255]
 }
 
-/// Общая палитра: одна буква в текстовом спрайте = один цвет.
+/// Shared palette: one letter in a text sprite is one colour.
 pub fn color(ch: char) -> Option<Rgba> {
     Some(match ch {
         'k' => rgb(0x1f1a18),
@@ -41,12 +41,12 @@ pub fn color(ch: char) -> Option<Rgba> {
 pub struct Canvas {
     pub w: i32,
     pub h: i32,
-    /// Точка между ступнями: u растёт вправо, v — вверх.
+    /// The point between the feet: u grows to the right, v grows up.
     ox: i32,
     oy: i32,
     pub px: Vec<Rgba>,
     pub flip: bool,
-    /// Четверти оборота против часовой стрелки вокруг высоты `pivot`.
+    /// Quarter turns counterclockwise around height `pivot`.
     pub rot: u8,
     pub pivot: i32,
 }
@@ -63,7 +63,7 @@ impl Canvas {
         self.pivot = 0;
     }
 
-    /// Без отражения и поворота (для частиц).
+    /// Without mirroring or rotation (for particles).
     pub fn raw(&mut self, u: i32, v: i32, c: Rgba) {
         let (x, y) = (self.ox + u, self.oy - 1 - v);
         if x >= 0 && y >= 0 && x < self.w && y < self.h {
@@ -80,7 +80,7 @@ impl Canvas {
         self.raw(a, b + self.pivot, c);
     }
 
-    /// Прямоугольник: левый нижний угол и размеры.
+    /// Rectangle: bottom-left corner and size.
     pub fn rect(&mut self, u: i32, v: i32, w: i32, h: i32, ch: char) {
         if let Some(c) = color(ch) {
             for j in 0..h {
@@ -104,7 +104,7 @@ impl Canvas {
         }
     }
 
-    /// Текстовый спрайт: `u` — левый край, `v` — нижняя строка.
+    /// Text sprite: `u` is the left edge, `v` is the bottom row.
     pub fn sprite(&mut self, u: i32, v: i32, rows: &[&str]) {
         let n = rows.len() as i32;
         for (j, row) in rows.iter().enumerate() {
@@ -125,7 +125,7 @@ impl Canvas {
         self.rot = r;
     }
 
-    /// Полупрозрачный контур в один пиксель: питомца видно на любых обоях.
+    /// A translucent one-pixel outline keeps the pet visible on any wallpaper.
     pub fn outline(&mut self) {
         let src = self.px.clone();
         let solid = |x: i32, y: i32| {
@@ -136,7 +136,7 @@ impl Canvas {
                 if !solid(x, y)
                     && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))
                 {
-                    // Премультиплицированный тёмно-коричневый.
+                    // Premultiplied dark brown.
                     self.px[(y * self.w + x) as usize] = [16, 9, 7, 105];
                 }
             }

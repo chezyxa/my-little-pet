@@ -1,18 +1,13 @@
 # My little pet
 
-Пиксельный питомец для рабочего стола macOS на Rust: гуляет по Dock и окнам, переодевается, строит домик и приносит чай.
+A pixel desktop pet for macOS, written in Rust. It walks along the Dock and your windows, changes costumes, builds a house and brings you tea.
 
-*A pixel desktop pet for macOS, written in Rust. The interface is in Russian.*
-
-> **Фановый проект.** Сделан для удовольствия и не связан с Anthropic или другими официальными брендами, не одобрен и не спонсируется ими.
-> Все названия и товарные знаки принадлежат их владельцам.
->
 > **Fan project.** Made for fun. Not affiliated with, endorsed by, or sponsored by Anthropic or any other brand.
 > All names and trademarks belong to their respective owners.
 
-## Запуск
+## Getting started
 
-Нужны macOS и [Rust](https://rustup.rs). Проверено на macOS 27 с процессором Apple.
+You need macOS and [Rust](https://rustup.rs). Tested on macOS 27 with Apple silicon.
 
 ```bash
 git clone https://github.com/chezyxa/my-little-pet.git
@@ -20,53 +15,33 @@ cd my-little-pet
 ./bundle.sh && open "dist/My little pet.app"
 ```
 
-Иконка питомца появится в строке меню; то же меню открывается правым кликом по нему.
-Для отладки: `PET_LOG=1 cargo run` печатает смену действий, `cargo run -- --sheet sheet.bmp` рисует лист спрайтов.
+The pet's icon appears in the menu bar; right-clicking the pet opens the same menu.
+For debugging, `PET_LOG=1 cargo run` prints every change of action, and `cargo run -- --sheet sheet.bmp` draws a sprite sheet.
 
-## Устройство
+## Everyday features
 
-| Файл | Что внутри |
-| --- | --- |
-| `src/pet.rs` | поведение, физика, частицы; без зависимости от macOS |
-| `src/places.rs` | какая программа каким местом считается: шахта, волна, сцена, поход |
-| `src/character.rs` | характер, который вырастает из привычек хозяина |
-| `src/world.rs` | экраны, Dock и видимые кромки окон как платформы |
-| `src/art.rs` | тело, позы, костюмы, аксессуары, предметы |
-| `src/art/places.rs` | рисунки этих сценок |
-| `src/canvas.rs` | пиксельный холст и палитра |
-| `src/home.rs`, `src/finds.rs` | домик, цветок и коллекция; хранятся в `home.txt` рядом с настройками |
-| `src/pet/chores.rs`, `src/art/yard.rs`, `src/app/yard.rs` | хозяйственные дела, их графика и окна |
-| `src/sys.rs` | опрос macOS (FFI) |
-| `src/app.rs` | прозрачные окна, меню, мышь, главный цикл |
-| `src/skins.rs` | костюмы из текстовых файлов: разбор, проверка, рисование |
-| `src/skins_menu.rs`, `src/skins_cli.rs` | их меню и команды `--check`, `--preview` |
-| `src/guests.rs` | договорённость о визите: чистый автомат с таймаутами |
-| `src/net.rs` | UDP-пакеты гостей и фильтр на входе |
-| `src/stage.rs` | сцена визита: уход, вход, общие забавы |
-| `src/aide.rs`, `src/app/helper.rs` | тихий режим, чайный таймер, отдых, табличка: логика и окна |
-| `src/pet/extras.rs`, `src/art/extras.rs` | активность, реакции на события Мака и их рисунки |
-| `src/snail.rs` | улитка |
-| `src/sound.rs`, `src/autostart.rs` | синтезированные звуки и запуск при входе |
-| `src/config.rs` | настройки в `~/Library/Application Support/My little pet` |
+- **Tea timer**: the time left is shown next to the menu bar icon; when it is up, the pet flies to your cursor with a cup. Click to say thanks.
+- **Sign…**: carries your text (up to 120 characters) until you remove it. The text is stored unencrypted in `settings.txt`.
+- **Quiet mode**: the pet goes to sleep in its house and ignores events. It can turn on by itself while any app is listening to the microphone.
+- **Activity**, **Sounds** (off by default), **Remind me to take breaks** (yawns after 50 minutes of work), **Launch at login** (macOS 13+).
+- Reacts to headphones, browser downloads and the Trash. The yard changes with the seasons, and finds unlock a lantern, a bench, a mailbox and a snail.
 
-Новая программа для сценки: её bundle id в таблице `APPS` (`places.rs`).
+The pet only learns the bare fact: the microphone is busy, sound goes to headphones, a download has finished, how many items are in the Trash. It never gets the sound itself or any file names.
 
-Новый костюм: вариант в `Costume` (`pet.rs`) и ветка в `costume()` (`art.rs`). В меню он появится сам.
+## Character
 
-## Характер
+The pet gradually adapts to its owner: it becomes a night owl or an early bird, a programmer, a music lover, playful,
+restless or a homebody, and it learns to trust your hands or grows wary of the cursor. The first changes show after a few days,
+and the character settles in about a month. A grudge over being thrown passes quickly: pet it by moving the cursor slowly.
+The Character menu shows what has formed so far and lets you start over.
 
-Питомец постепенно подстраивается под хозяина: становится совой или жаворонком, программистом, меломаном, игруном,
-непоседой или домоседом, доверяет рукам или побаивается курсора. Первые перемены видны через несколько дней, характер складывается
-примерно за месяц. Обида от бросков проходит быстро: погладьте его, подводя курсор медленно. Что уже сложилось, видно в меню «Характер»,
-там же можно начать заново.
+## Make a costume without programming
 
-## Свой костюм без программирования
-
-Костюм — текстовый файл, где буква равна пикселю:
+A costume is a text file where one letter is one pixel:
 
 ```
-name: Кепка
-author: Ваше имя
+name: Cap
+author: Your name
 color A = #ff8800
 
 [head]
@@ -76,50 +51,70 @@ y: -1
 RRRRRRRRRRRRRRRRRR
 ```
 
-1. В меню питомца: «Костюм → Открыть папку костюмов». Там появятся примеры и памятка со всеми настройками
-   (она же — [`examples/costumes/КАК_СДЕЛАТЬ_КОСТЮМ.txt`](examples/costumes/КАК_СДЕЛАТЬ_КОСТЮМ.txt)).
-2. Нарисуйте и нажмите «Обновить костюмы». Ошибки видны там же, с номером строки.
+1. In the pet's menu choose **Costume > Open costumes folder**. It contains examples and a guide to every setting
+   (also here: [`examples/costumes/HOW_TO_MAKE_A_COSTUME.txt`](examples/costumes/HOW_TO_MAKE_A_COSTUME.txt)).
+2. Draw, then choose **Reload costumes**. Errors appear in the same menu, with line numbers.
 
-Прислать костюм в проект: положите файл в `examples/costumes/`, проверьте его и приложите картинку к запросу.
-Персонажей из чужих игр и фильмов не берём.
+To contribute a costume, put the file in `examples/costumes/`, check it and attach a picture to your pull request.
+Characters from other people's games and films are not accepted.
 
 ```bash
 cargo run -- --check examples/costumes/frog.txt
 cargo run -- --preview examples/costumes/frog.txt frog.bmp
 ```
 
-## Повседневное
+## Guests
 
-- **Чайный таймер**: остаток виден у значка в строке меню; в срок питомец прилетает к курсору с чашкой. Клик — спасибо.
-- **Табличка…**: носит ваш текст (до 120 знаков), пока не уберёте. Текст лежит в `settings.txt` открытым.
-- **Тихий режим**: уходит спать в домик и не замечает событий. Может включаться сам, пока какая-то программа слушает микрофон.
-- **Активность**, **Звуки** (выключены), **Напоминать об отдыхе** (после 50 минут работы зевает), **Запускать при входе** (macOS 13+).
-- Реагирует на наушники, загрузки из браузера и Корзину. Меняет двор по сезону; за находки появляются фонарь, скамейка, ящик и улитка.
+You need two Macs on the same local network, both with **Guests > Allow guests from the local network** turned on.
+**Go visiting** sends the pet to a free neighbour, where the two wave, dance, play ball and may swap costumes.
+It returns after a couple of minutes, or sooner with **Call home** or, on the host's side, **See the guest off**.
+If the connection is lost, the pet is back home in about 10 seconds. Swapping never changes an outfit you chose by hand.
 
-Узнаётся только факт: микрофон занят, звук идёт в наушники, загрузка завершилась, сколько файлов в Корзине. Ни звука, ни имён файлов.
+Guests are off by default, and there is no socket. While they are on, an announcement goes out every 3 seconds (UDP, multicast
+`239.255.77.33:47733`, TTL 1). Packets contain only random numbers, including an ID that is new each time you turn guests on,
+the version, the costume and accessory, and the state of the visit. As with any network packet, neighbours can see your IP address.
 
-## Гости
+**Traffic is neither encrypted nor signed.** Random visit numbers stop outsiders who cannot see the traffic from interfering,
+but not someone listening on the network. Turn guests on only in a network you trust. The worst a foreign packet can do is
+bring or take away a drawn pet.
 
-Два Мака в одной локальной сети, на обоих включено «Гости → Пускать гостей из локальной сети». «Сходить в гости» отправляет
-питомца к свободному соседу: там они машут, танцуют, играют в мяч и могут поменяться костюмами. Через пару минут он вернётся;
-раньше — «Позвать домой» или, у хозяина, «Проводить гостя». Если связь пропала, питомец появится дома примерно через 10 секунд.
-Наряд, выбранный вручную, обмен не меняет.
+## Privacy
 
-По умолчанию гости выключены, и сокета нет. Когда включены, раз в 3 секунды в сеть уходит объявление (UDP, multicast
-`239.255.77.33:47733`, TTL 1). В пакетах только случайный номер, новый при каждом включении, версия, костюм с аксессуаром и ход визита.
-Как и у любого сетевого пакета, соседям виден IP-адрес.
+With guests off there is no networking at all. The pet sees window frames and which app they belong to, the name of the active app,
+the number of key presses (never the keys themselves), battery charge and system load.
+Accessibility access is needed only for surfing windows and for the exact Dock edges.
+The character is stored in `character.txt` next to the settings: just the traits, the number of days together and the current day's
+totals (hours and counts). It holds no activity log, app names or event times, and the file is never sent anywhere.
 
-**Трафик не шифруется и не подписывается.** Случайные числа визита мешают вмешаться постороннему, который его не видит, но не тому,
-кто прослушивает сеть. Включайте только в сети, которой доверяете. Худшее, что может чужой пакет, — привести или увести
-нарисованного питомца.
+## Project layout
 
-## Приватность
+| File | Contents |
+| --- | --- |
+| `src/pet.rs` | behaviour, physics, particles; independent of macOS |
+| `src/pet/extras.rs`, `src/art/extras.rs` | activity level, reactions to Mac events, and their art |
+| `src/places.rs`, `src/art/places.rs` | which app counts as which place (mine, wave, stage, camp) and the art for those scenes |
+| `src/character.rs` | character that grows out of the owner's habits |
+| `src/world.rs` | screens, the Dock and visible window edges as platforms |
+| `src/art.rs` | body, poses, costumes, accessories, props |
+| `src/canvas.rs` | pixel canvas and palette |
+| `src/home.rs`, `src/finds.rs` | house, flower and collection; stored in `home.txt` next to the settings |
+| `src/pet/chores.rs`, `src/art/yard.rs`, `src/app/yard.rs` | household chores, their art and windows |
+| `src/snail.rs` | the snail |
+| `src/aide.rs`, `src/app/helper.rs` | quiet mode, tea timer, breaks and sign: logic and windows |
+| `src/sound.rs`, `src/autostart.rs` | synthesised sounds and launch at login |
+| `src/sys.rs` | polling macOS (FFI) |
+| `src/app.rs` | transparent windows, menu, mouse, main loop |
+| `src/skins.rs` | costumes from text files: parsing, checking, drawing |
+| `src/skins_menu.rs`, `src/skins_cli.rs` | their menu and the `--check` and `--preview` commands |
+| `src/guests.rs` | visit agreement: a pure state machine with timeouts |
+| `src/net.rs` | guest UDP packets and the input filter |
+| `src/stage.rs` | the visit scene: leaving, entering, playing together |
+| `src/config.rs` | settings in `~/Library/Application Support/My little pet` |
 
-Без включённых гостей сети нет. Видны только рамки окон, какой программе они принадлежат, имя активной программы, число нажатий клавиш (не сами клавиши), заряд и нагрузка.
-«Универсальный доступ» нужен только для сёрфинга на окнах и точных границ Dock.
-Характер хранится в `character.txt` рядом с настройками: только сами черты, число дней вместе и суммы за текущий день
-(часы и количество). Журнала действий, названий программ и времени событий там нет, и файл никуда не отправляется.
+To give a new app a scene, add its bundle ID to the `APPS` table in `places.rs`.
 
-## Лицензия
+To add a built-in costume, add a variant to `Costume` in `pet.rs` and a branch to `costume()` in `art.rs`. It appears in the menu by itself.
+
+## License
 
 [MIT](LICENSE)

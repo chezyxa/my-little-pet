@@ -1,5 +1,5 @@
-//! Костюмы из текстовых файлов: разбор, проверка и рисование. От macOS не зависит.
-//! Файлы чужие, поэтому всё ограничено по размеру, а любая ошибка — понятный текст, не паника.
+//! Costumes from text files: parsing, checking and drawing. Independent of macOS.
+//! The files come from strangers, so everything has a size limit and any error is a clear message, not a panic.
 
 use crate::canvas::{Canvas, Rgba, color, rgb};
 use std::io::{Read, Write};
@@ -16,13 +16,13 @@ const MAX_H: usize = 48;
 const MAX_SHIFT: i32 = 40;
 const MAX_NAME: usize = 32;
 
-/// Высота и половина ширины тела стоящего питомца.
+/// Height and half-width of the standing pet's body.
 const BODY_H: i32 = 12;
 const BODY_R: i32 = 9;
-/// Низ глаз.
+/// Bottom of the eyes.
 const CHIN: i32 = 5;
 
-const GUIDE: (&str, &str) = ("КАК_СДЕЛАТЬ_КОСТЮМ.txt", include_str!("../examples/costumes/КАК_СДЕЛАТЬ_КОСТЮМ.txt"));
+const GUIDE: (&str, &str) = ("HOW_TO_MAKE_A_COSTUME.txt", include_str!("../examples/costumes/HOW_TO_MAKE_A_COSTUME.txt"));
 pub const EXAMPLES: [(&str, &str); 3] = [
     ("frog.txt", include_str!("../examples/costumes/frog.txt")),
     ("sushi.txt", include_str!("../examples/costumes/sushi.txt")),
@@ -47,20 +47,20 @@ struct Layer {
     mirror: bool,
     look: bool,
     w: i32,
-    /// Кадры; строки сверху вниз, прозрачный пиксель — None.
+    /// Frames; rows from top to bottom, a transparent pixel is None.
     frames: Vec<Vec<Vec<Option<Rgba>>>>,
 }
 
 #[derive(Debug)]
 pub struct Skin {
-    /// Имя файла без расширения: под ним костюм запоминается в настройках.
+    /// File name without extension: the costume is remembered under it in the settings.
     pub stem: String,
     pub name: String,
     pub author: String,
     layers: Vec<Layer>,
 }
 
-/// Что нужно знать о позе, чтобы костюм сидел.
+/// What we need to know about the pose for the costume to fit.
 pub struct Fit {
     pub base: i32,
     pub squash: i32,
@@ -69,7 +69,7 @@ pub struct Fit {
     pub asleep: bool,
 }
 
-/// Ошибка в файле; строка 0 — ошибка файла целиком.
+/// An error in a file; line 0 means the whole file.
 #[derive(Debug, PartialEq)]
 pub struct Problem {
     pub line: usize,
@@ -79,7 +79,7 @@ pub struct Problem {
 impl Problem {
     pub fn show(&self, file: &str) -> String {
         let file = clean(file, 40);
-        if self.line == 0 { format!("{file}: {}", self.text) } else { format!("{file}: строка {} — {}", self.line, self.text) }
+        if self.line == 0 { format!("{file}: {}", self.text) } else { format!("{file}: line {}: {}", self.line, self.text) }
     }
 }
 
@@ -87,7 +87,7 @@ fn bad<T>(line: usize, text: impl Into<String>) -> Result<T, Problem> {
     Err(Problem { line, text: text.into() })
 }
 
-/// Текст для меню: без управляющих и невидимых символов, не длиннее `max`.
+/// Text for the menu: no control or invisible characters, at most `max` long.
 fn clean(s: &str, max: usize) -> String {
     let hidden = |c: char| {
         c.is_control()
@@ -101,21 +101,21 @@ fn clean(s: &str, max: usize) -> String {
     s.chars().take(max - 1).collect::<String>().trim_end().to_string() + "…"
 }
 
-/// Символ в тексте ошибки.
+/// A character in an error message.
 fn show(ch: char) -> String {
     match ch {
-        '\t' => "табуляция".into(),
-        c if clean(&c.to_string(), 2).is_empty() => format!("невидимый символ U+{:04X}", c as u32),
-        c => format!("«{c}»"),
+        '\t' => "a tab".into(),
+        c if clean(&c.to_string(), 2).is_empty() => format!("invisible character U+{:04X}", c as u32),
+        c => format!("\"{c}\""),
     }
 }
 
 fn anchor(s: &str) -> Option<Anchor> {
     Some(match s.trim().to_lowercase().as_str() {
-        "head" | "голова" => Anchor::Head,
-        "face" | "лицо" => Anchor::Face,
-        "body" | "тело" => Anchor::Body,
-        "back" | "спина" => Anchor::Back,
+        "head" => Anchor::Head,
+        "face" => Anchor::Face,
+        "body" => Anchor::Body,
+        "back" => Anchor::Back,
         _ => return None,
     })
 }
@@ -126,32 +126,32 @@ fn number<T: std::str::FromStr>(v: &str) -> Option<T> {
 
 fn yes(v: &str) -> Option<bool> {
     match v.to_lowercase().as_str() {
-        "yes" | "true" | "да" => Some(true),
-        "no" | "false" | "нет" => Some(false),
+        "yes" | "true" => Some(true),
+        "no" | "false" => Some(false),
         _ => None,
     }
 }
 
-/// `color A = #ff8800`: буква и цвет. None — строка не про цвет.
+/// `color A = #ff8800`: a letter and a colour. None means the line is not about colour.
 fn color_line(line: &str) -> Option<Result<(char, Rgba), String>> {
     let (word, rest) = line.split_once(char::is_whitespace)?;
-    if !matches!(word.to_lowercase().as_str(), "color" | "colour" | "цвет") {
+    if !matches!(word.to_lowercase().as_str(), "color" | "colour") {
         return None;
     }
     let Some((k, v)) = rest.split_once(['=', ':']) else {
-        return Some(Err("цвет пишется так: color A = #ff8800".into()));
+        return Some(Err("a colour is written like this: color A = #ff8800".into()));
     };
     let (mut ks, v) = (k.trim().chars(), v.trim().trim_start_matches('#'));
     let ch = match (ks.next(), ks.next()) {
         (Some(c), None) if c.is_ascii_alphanumeric() => c,
-        _ => return Some(Err("цвет обозначается одной латинской буквой или цифрой".into())),
+        _ => return Some(Err("a colour is named by one Latin letter or digit".into())),
     };
     let hex = match v.len() {
         3 => v.chars().flat_map(|c| [c, c]).collect(),
         _ => v.to_string(),
     };
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Some(Err(format!("непонятный цвет «{}», нужен вид #ff8800", clean(v, 12))));
+        return Some(Err(format!("bad colour \"{}\", expected something like #ff8800", clean(v, 12))));
     }
     Some(Ok((ch, rgb(u32::from_str_radix(&hex, 16).unwrap_or(0)))))
 }
@@ -159,7 +159,7 @@ fn color_line(line: &str) -> Option<Result<(char, Rgba), String>> {
 struct Draft {
     line: usize,
     layer: Layer,
-    /// Строка последнего разделителя `---`, после которого ещё нет рисунка.
+    /// Line of the last `---` separator that has no drawing after it yet.
     cut: usize,
 }
 
@@ -181,31 +181,31 @@ impl Draft {
 
     fn setting(&mut self, n: usize, k: &str, v: &str) -> Result<(), Problem> {
         if !self.layer.frames.is_empty() {
-            return bad(n, "настройки слоя пишутся до рисунка");
+            return bad(n, "layer settings go before the drawing");
         }
         let l = &mut self.layer;
         match k {
             "x" | "y" => match number::<i32>(v).filter(|i| (-MAX_SHIFT..=MAX_SHIFT).contains(i)) {
                 Some(i) if k == "x" => l.x = i,
                 Some(i) => l.y = i,
-                None => return bad(n, format!("{k} — целое число от -{MAX_SHIFT} до {MAX_SHIFT}")),
+                None => return bad(n, format!("{k} must be a whole number from -{MAX_SHIFT} to {MAX_SHIFT}")),
             },
-            "fps" | "скорость" => match number::<f64>(v).filter(|f| (0.1..=12.0).contains(f)) {
+            "fps" => match number::<f64>(v).filter(|f| (0.1..=12.0).contains(f)) {
                 Some(f) => l.fps = f,
-                None => return bad(n, "fps (кадров в секунду) — число от 0.1 до 12"),
+                None => return bad(n, "fps (frames per second) must be a number from 0.1 to 12"),
             },
-            "depth" | "глубина" => match v.to_lowercase().as_str() {
-                "front" | "спереди" => l.behind = false,
-                "behind" | "сзади" => l.behind = true,
-                _ => return bad(n, "depth бывает front (перед телом) или behind (за телом)"),
+            "depth" => match v.to_lowercase().as_str() {
+                "front" => l.behind = false,
+                "behind" => l.behind = true,
+                _ => return bad(n, "depth is either front (in front of the body) or behind (behind the body)"),
             },
-            "mirror" | "зеркало" | "look" | "взгляд" => match yes(v) {
-                Some(b) if matches!(k, "mirror" | "зеркало") => l.mirror = b,
+            "mirror" | "look" => match yes(v) {
+                Some(b) if k == "mirror" => l.mirror = b,
                 Some(b) => l.look = b,
-                None => return bad(n, format!("{k} бывает yes или no")),
+                None => return bad(n, format!("{k} is either yes or no")),
             },
             _ => {
-                return bad(n, format!("неизвестная настройка «{}»; у слоя есть x, y, fps, depth, mirror, look", clean(k, 20)));
+                return bad(n, format!("unknown setting \"{}\"; a layer has x, y, fps, depth, mirror, look", clean(k, 20)));
             }
         }
         Ok(())
@@ -215,24 +215,24 @@ impl Draft {
         let mut row = vec![];
         for ch in line.chars() {
             if row.len() == MAX_W {
-                return bad(n, format!("рисунок шире {MAX_W} пикселей"));
+                return bad(n, format!("the drawing is wider than {MAX_W} pixels"));
             }
             row.push(match ch {
                 '.' | ' ' => None,
-                '\t' => return bad(n, "табуляция в рисунке; замените её точками"),
+                '\t' => return bad(n, "there is a tab in the drawing; replace it with dots"),
                 _ => match custom.iter().find(|c| c.0 == ch).map(|c| c.1).or_else(|| color(ch)) {
                     Some(c) => Some(c),
                     None if ('\u{400}'..='\u{4ff}').contains(&ch) => {
-                        return bad(n, format!("неизвестный цвет «{ch}»: это русская буква, а нужна латинская"));
+                        return bad(n, format!("unknown colour \"{ch}\": this is a Cyrillic letter, but a Latin one is needed"));
                     }
-                    None => return bad(n, format!("неизвестный цвет {}", show(ch))),
+                    None => return bad(n, format!("unknown colour {}", show(ch))),
                 },
             });
         }
         let l = &mut self.layer;
         if l.frames.is_empty() || self.cut > 0 {
             if l.frames.len() == MAX_FRAMES {
-                return bad(n, format!("в слое больше {MAX_FRAMES} кадров"));
+                return bad(n, format!("the layer has more than {MAX_FRAMES} frames"));
             }
             l.frames.push(vec![]);
             self.cut = 0;
@@ -240,7 +240,7 @@ impl Draft {
         l.w = l.w.max(row.len() as i32);
         let Some(f) = l.frames.last_mut() else { return Ok(()) };
         if f.len() == MAX_H {
-            return bad(n, format!("рисунок выше {MAX_H} пикселей"));
+            return bad(n, format!("the drawing is taller than {MAX_H} pixels"));
         }
         f.push(row);
         Ok(())
@@ -248,10 +248,10 @@ impl Draft {
 
     fn finish(self) -> Result<Layer, Problem> {
         if self.cut > 0 {
-            return bad(self.cut, "после --- нет рисунка кадра");
+            return bad(self.cut, "there is no frame drawing after ---");
         }
         if self.layer.frames.is_empty() {
-            return bad(self.line, "у слоя нет рисунка");
+            return bad(self.line, "the layer has no drawing");
         }
         Ok(self.layer)
     }
@@ -260,14 +260,14 @@ impl Draft {
 impl Skin {
     pub fn parse(stem: &str, bytes: &[u8]) -> Result<Skin, Problem> {
         if bytes.len() as u64 > MAX_BYTES {
-            return bad(0, format!("файл больше {} КБ", MAX_BYTES / 1024));
+            return bad(0, format!("the file is larger than {} KB", MAX_BYTES / 1024));
         }
         let Ok(text) = std::str::from_utf8(bytes) else {
-            return bad(0, "это не обычный текст в кодировке UTF-8");
+            return bad(0, "this is not plain UTF-8 text");
         };
         let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n").replace('\r', "\n");
         if text.starts_with("{\\rtf") {
-            return bad(0, "это RTF; в TextEdit выберите «Формат → Конвертировать в простой текст»");
+            return bad(0, "this is RTF; in TextEdit choose Format > Make Plain Text");
         }
         let mut skin = Skin { stem: stem.into(), name: String::new(), author: String::new(), layers: vec![] };
         let mut custom: Vec<(char, Rgba)> = vec![];
@@ -279,23 +279,23 @@ impl Skin {
             }
             if let Some(s) = word.strip_prefix('[') {
                 let Some(a) = s.strip_suffix(']').and_then(anchor) else {
-                    return bad(n, format!("неизвестный слой «{}»; бывают [head], [face], [body], [back]", clean(word, 20)));
+                    return bad(n, format!("unknown layer \"{}\"; available: [head], [face], [body], [back]", clean(word, 20)));
                 };
                 if let Some(d) = draft.take() {
                     skin.layers.push(d.finish()?);
                 }
                 if skin.layers.len() == MAX_LAYERS {
-                    return bad(n, format!("больше {MAX_LAYERS} слоёв"));
+                    return bad(n, format!("more than {MAX_LAYERS} layers"));
                 }
                 draft = Some(Draft::new(n, a));
                 continue;
             }
             if let Some(c) = color_line(word) {
                 if draft.is_some() {
-                    return bad(n, "цвета объявляются в начале файла, до первого слоя");
+                    return bad(n, "colours are declared at the start of the file, before the first layer");
                 }
                 match c {
-                    // Последнее объявление буквы главнее.
+                    // The last declaration of a letter wins.
                     Ok(c) => {
                         custom.retain(|o| o.0 != c.0);
                         custom.push(c);
@@ -309,21 +309,21 @@ impl Skin {
                 (Some(d), Some((k, v))) => d.setting(n, &k, v)?,
                 (Some(d), None) if word.len() >= 3 && word.bytes().all(|b| b == b'-') => {
                     if d.cut > 0 {
-                        return bad(d.cut, "после --- нет рисунка кадра");
+                        return bad(d.cut, "there is no frame drawing after ---");
                     }
-                    // Разделитель перед первым кадром безвреден.
+                    // A separator before the first frame is harmless.
                     if !d.layer.frames.is_empty() {
                         d.cut = n;
                     }
                 }
                 (Some(d), None) => d.row(n, line, &custom)?,
                 (None, Some((k, v))) => match k.as_str() {
-                    "name" | "имя" | "название" => skin.name = clean(v, MAX_NAME),
-                    "author" | "автор" => skin.author = clean(v, MAX_NAME),
-                    _ => return bad(n, format!("неизвестная строка «{}»; до слоёв бывают name, author, color", clean(&k, 20))),
+                    "name" => skin.name = clean(v, MAX_NAME),
+                    "author" => skin.author = clean(v, MAX_NAME),
+                    _ => return bad(n, format!("unknown line \"{}\"; before the layers only name, author and color are allowed", clean(&k, 20))),
                 },
                 (None, None) => {
-                    return bad(n, "ожидалось «ключ: значение» или слой, например [head]");
+                    return bad(n, "expected \"key: value\" or a layer, for example [head]");
                 }
             }
         }
@@ -331,18 +331,18 @@ impl Skin {
             skin.layers.push(d.finish()?);
         }
         if skin.layers.is_empty() {
-            return bad(0, "нет ни одного слоя, например [head]");
+            return bad(0, "there are no layers, for example [head]");
         }
         if skin.name.is_empty() {
-            return bad(0, "нет названия: добавьте строку «name: …»");
+            return bad(0, "there is no name: add a line \"name: …\"");
         }
         Ok(skin)
     }
 
-    /// Рисует слои за телом (`behind`) или перед ним.
+    /// Draws the layers behind the body (`behind`) or in front of it.
     pub fn draw(&self, c: &mut Canvas, fit: &Fit, clock: f64, behind: bool) {
         for l in self.layers.iter().filter(|l| l.behind == behind) {
-            // Ночной колпак важнее: во сне остаётся только то, что за спиной.
+            // The nightcap wins: while asleep only what is on the back remains.
             if fit.asleep && !(behind && l.anchor == Anchor::Back) {
                 continue;
             }
@@ -356,7 +356,7 @@ impl Skin {
                     Anchor::Body | Anchor::Back => 0,
                 };
             for (j, row) in frame.iter().rev().enumerate() {
-                // Присев, питомец ниже: строки под глазами складываются, глаза остаются видны.
+                // When crouching the pet is lower: rows below the eyes fold up, the eyes stay visible.
                 let v = match from + j as i32 {
                     v if v < CHIN - fit.squash => v,
                     v if v < CHIN => continue,
@@ -365,7 +365,7 @@ impl Skin {
                 for (i, px) in row.iter().enumerate() {
                     let Some(px) = *px else { continue };
                     let i = if c.flip && !l.mirror { l.w - 1 - i as i32 } else { i as i32 };
-                    // Края тела раздаются вширь, костюм — вместе с ними.
+                    // The body's sides widen, and the costume widens with them.
                     let u = l.x + i - l.w / 2;
                     let (a, b) = match u {
                         u if u < -BODY_R => (u - fit.wide, u - fit.wide),
@@ -383,25 +383,25 @@ impl Skin {
     }
 }
 
-/// Читает только обычные файлы и не больше предела.
+/// Reads only regular files, up to the limit.
 pub fn read(path: &Path, links: bool) -> Result<Vec<u8>, Problem> {
     let err = |e: std::io::Error| match e.kind() {
-        std::io::ErrorKind::NotFound => Problem { line: 0, text: "файл не найден".into() },
-        std::io::ErrorKind::PermissionDenied => Problem { line: 0, text: "нет прав на чтение".into() },
-        _ => Problem { line: 0, text: format!("не читается ({e})") },
+        std::io::ErrorKind::NotFound => Problem { line: 0, text: "file not found".into() },
+        std::io::ErrorKind::PermissionDenied => Problem { line: 0, text: "no permission to read".into() },
+        _ => Problem { line: 0, text: format!("cannot be read ({e})") },
     };
     let meta = if links { std::fs::metadata(path) } else { std::fs::symlink_metadata(path) }.map_err(err)?;
     if meta.is_symlink() {
-        return bad(0, "это ссылка, а нужен сам файл");
+        return bad(0, "this is a link, but the file itself is needed");
     }
-    // Файл могли подменить между проверкой и открытием: не идём по ссылке и не ждём на канале.
+    // The file may be swapped between check and open: do not follow a link or block on a pipe.
     let flags = libc::O_NONBLOCK | if links { 0 } else { libc::O_NOFOLLOW };
     if !meta.is_file() {
-        return bad(0, "это не обычный файл");
+        return bad(0, "this is not a regular file");
     }
     let f = std::fs::OpenOptions::new().read(true).custom_flags(flags).open(path).map_err(err)?;
     if !f.metadata().map_err(err)?.is_file() {
-        return bad(0, "это не обычный файл");
+        return bad(0, "this is not a regular file");
     }
     let mut out = vec![];
     f.take(MAX_BYTES + 1).read_to_end(&mut out).map_err(err)?;
@@ -421,7 +421,7 @@ impl Library {
             Ok(e) => e,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return lib,
             Err(e) => {
-                lib.fail(format!("папка костюмов не читается: {e}"));
+                lib.fail(format!("the costumes folder cannot be read: {e}"));
                 return lib;
             }
         };
@@ -436,7 +436,7 @@ impl Library {
             .collect();
         files.sort();
         if files.len() > MAX_SKINS {
-            lib.fail(format!("файлов больше {MAX_SKINS}, остальные пропущены"));
+            lib.fail(format!("more than {MAX_SKINS} files, the rest were skipped"));
             files.truncate(MAX_SKINS);
         }
         for p in files {
@@ -444,7 +444,7 @@ impl Library {
             let stem = p.file_stem().and_then(|s| s.to_str()).filter(|s| !s.contains(char::is_control));
             let skin = match stem {
                 Some(stem) => read(&p, false).and_then(|b| Skin::parse(stem, &b)),
-                None => bad(0, "в имени файла недопустимые символы"),
+                None => bad(0, "the file name has invalid characters"),
             };
             match skin {
                 Ok(s) => lib.skins.push(Rc::new(s)),
@@ -455,7 +455,7 @@ impl Library {
     }
 
     fn fail(&mut self, e: String) {
-        eprintln!("костюмы: {e}");
+        eprintln!("costumes: {e}");
         self.errors.push(e);
     }
 
@@ -464,13 +464,13 @@ impl Library {
     }
 }
 
-/// Памятка (и её копии) — не костюм.
+/// The guide (and its copies) is not a costume.
 pub fn is_guide(name: &str) -> bool {
     name.starts_with(GUIDE.0.trim_end_matches(".txt"))
 }
 
-/// Создаёт папку с примерами и памяткой. Готовые файлы не трогает,
-/// удалённые примеры не возвращает.
+/// Creates the folder with examples and the guide. Leaves existing files alone
+/// and does not bring back deleted examples.
 pub fn prepare(dir: &Path) -> std::io::Result<()> {
     let fresh = !dir.exists();
     std::fs::create_dir_all(dir)?;
@@ -519,7 +519,7 @@ mod tests {
         parse(s).unwrap_err().show("t.txt")
     }
 
-    /// Занятые пиксели: (u, v от ступней).
+    /// Occupied pixels: (u, v from the feet).
     fn cells(s: &Skin, fit: &Fit, flip: bool, behind: bool) -> Vec<(i32, i32)> {
         let mut c = art::pet_canvas();
         c.flip = flip;
@@ -545,15 +545,15 @@ mod tests {
 
     #[test]
     fn guide_example_is_valid() {
-        let start = GUIDE.1.find("name: Кепка").unwrap();
+        let start = GUIDE.1.find("name: Cap").unwrap();
         let end = start + GUIDE.1[start..].find("====").unwrap();
         parse(&GUIDE.1[start..end]).unwrap();
     }
 
     #[test]
     fn bom_crlf_russian_keys_and_own_colors() {
-        let s = parse("\u{feff}имя: Тест\r\nавтор: Я\r\nцвет A = #f80\r\ncolor k = #010203\r\n\r\n[голова]\r\ny: −1\r\nскорость: 0,5\r\nA.k  \r\n---\r\n.A.\r\n").unwrap();
-        assert_eq!((s.name.as_str(), s.author.as_str()), ("Тест", "Я"));
+        let s = parse("\u{feff}Name: Test\r\nauthor: Me\r\ncolour A = #f80\r\ncolor k = #010203\r\n\r\n[Head]\r\ny: −1\r\nfps: 0,5\r\nA.k  \r\n---\r\n.A.\r\n").unwrap();
+        assert_eq!((s.name.as_str(), s.author.as_str()), ("Test", "Me"));
         let l = &s.layers[0];
         assert_eq!((l.y, l.fps, l.w, l.frames.len()), (-1, 0.5, 3, 2));
         assert_eq!(l.frames[0][0], [Some(rgb(0xff8800)), None, Some(rgb(0x010203))]);
@@ -563,22 +563,22 @@ mod tests {
     #[test]
     fn errors_are_human() {
         let h = "name: a\n[head]\n";
-        assert_eq!(error(&format!("{h}kk\nkzk")), "t.txt: строка 4 — неизвестный цвет «z»");
-        assert!(error(&format!("{h}kоk")).contains("русская буква"));
-        assert!(error(&format!("{h}k\tk")).contains("табуляция"));
+        assert_eq!(error(&format!("{h}kk\nkzk")), "t.txt: line 4: unknown colour \"z\"");
+        assert!(error(&format!("{h}k\u{043e}k")).contains("Cyrillic letter"));
+        assert!(error(&format!("{h}k\tk")).contains("a tab"));
         assert!(error(&format!("{h}k\u{200b}k")).contains("U+200B"));
-        assert!(error(&format!("{h}kk\n---\n")).contains("строка 4 — после ---"));
-        assert!(error(h).contains("строка 2 — у слоя нет рисунка"));
-        assert!(error(&format!("{h}x: 999999999999\nk")).contains("строка 3 — x"));
+        assert!(error(&format!("{h}kk\n---\n")).contains("line 4: there is no frame"));
+        assert!(error(h).contains("line 2: the layer has no drawing"));
+        assert!(error(&format!("{h}x: 999999999999\nk")).contains("line 3: x"));
         assert!(error(&format!("{h}fps: NaN\nk")).contains("fps"));
-        assert!(error(&format!("{h}k\nx: 1")).contains("до рисунка"));
-        assert!(error(&format!("{h}color A = #fff\nA")).contains("до первого слоя"));
-        assert!(error("name: a\n[hat]\nk").contains("неизвестный слой"));
-        assert!(error("name: a\ncolor A = #zzz\n").contains("непонятный цвет"));
-        assert!(error("name: a\ncolor A = #ффф\n").contains("непонятный цвет"));
-        assert!(error("[head]\nk").contains("нет названия"));
-        assert!(error("").contains("ни одного слоя"));
-        assert!(error("{\\rtf1 привет").contains("RTF"));
+        assert!(error(&format!("{h}k\nx: 1")).contains("before the drawing"));
+        assert!(error(&format!("{h}color A = #fff\nA")).contains("before the first layer"));
+        assert!(error("name: a\n[hat]\nk").contains("unknown layer"));
+        assert!(error("name: a\ncolor A = #zzz\n").contains("bad colour"));
+        assert!(error("name: a\ncolor A = #ééé\n").contains("bad colour"));
+        assert!(error("[head]\nk").contains("there is no name"));
+        assert!(error("").contains("no layers"));
+        assert!(error("{\\rtf1 hello").contains("RTF"));
         assert!(Skin::parse("t", &[0xff, 0xfe, 0]).unwrap_err().text.contains("UTF-8"));
     }
 
@@ -586,13 +586,13 @@ mod tests {
     fn limits_hold() {
         let h = "name: a\n[head]\n";
         assert!(parse(&format!("{h}{}", "k".repeat(MAX_W))).is_ok());
-        assert!(error(&format!("{h}{}", "k".repeat(MAX_W + 1))).contains("шире"));
-        assert!(error(&format!("{h}{}", "k\n".repeat(MAX_H + 1))).contains("выше"));
-        assert!(error(&format!("{h}{}k", "k\n---\n".repeat(MAX_FRAMES))).contains("кадров"));
-        assert!(error(&format!("name: a\n{}", "[head]\nk\n".repeat(MAX_LAYERS + 1))).contains("слоёв"));
-        assert!(error(&"#".repeat(MAX_BYTES as usize + 1)).contains("КБ"));
-        let s = parse("name: \u{202e}зло\u{7}  и\tещё очень-очень-очень длинное название\n[head]\nk").unwrap();
-        assert!(s.name.starts_with("зло и ещё") && s.name.chars().count() <= MAX_NAME, "{}", s.name);
+        assert!(error(&format!("{h}{}", "k".repeat(MAX_W + 1))).contains("wider"));
+        assert!(error(&format!("{h}{}", "k\n".repeat(MAX_H + 1))).contains("taller"));
+        assert!(error(&format!("{h}{}k", "k\n---\n".repeat(MAX_FRAMES))).contains("frames"));
+        assert!(error(&format!("name: a\n{}", "[head]\nk\n".repeat(MAX_LAYERS + 1))).contains("layers"));
+        assert!(error(&"#".repeat(MAX_BYTES as usize + 1)).contains("KB"));
+        let s = parse("name: \u{202e}bad\u{7}  and\ta very-very-very-very long title goes here\n[head]\nk").unwrap();
+        assert!(s.name.starts_with("bad and a") && s.name.chars().count() <= MAX_NAME, "{}", s.name);
     }
 
     #[test]
@@ -602,7 +602,7 @@ mod tests {
         let low = Fit { squash: 3, wide: 2, ..FIT };
         assert_eq!(cells(&head, &low, false, false), [(-1, 13), (0, 13)]);
         assert!(cells(&head, &Fit { asleep: true, ..FIT }, false, false).is_empty());
-        // Полный костюм сжимается вместе с телом и раздаётся вширь.
+        // A full costume squashes with the body and widens.
         let suit = parse(&format!("name: a\n[body]\n{}", format!("{}\n", "k".repeat(18)).repeat(12))).unwrap();
         assert_eq!(cells(&suit, &FIT, false, false).len(), 18 * 12);
         let c = cells(&suit, &low, false, false);
@@ -610,7 +610,7 @@ mod tests {
         assert!(c.iter().all(|p| (-11..=10).contains(&p.0) && (4..13).contains(&p.1)));
         let face = parse("name: a\n[face]\nkk").unwrap();
         assert_eq!(cells(&face, &Fit { look: (2, -1), ..FIT }, false, false), [(1, 8), (2, 8)]);
-        // Комбинезон не наползает на глаза ни в одной позе.
+        // Overalls never creep over the eyes in any pose.
         let low_suit = parse(&format!("name: a\n[body]\n{}", "k\n".repeat(5))).unwrap();
         assert!(cells(&low_suit, &low, false, false).iter().all(|p| p.1 < 4 + 12 - 3 - 7));
         let back = parse("name: a\n[back]\nx: -12\nkk").unwrap();
@@ -628,12 +628,12 @@ mod tests {
         assert_eq!(cells(&off, &FIT, true, false), [(-6, 4)]);
     }
 
-    /// Испорченные файлы не роняют ни разбор, ни рисование.
+    /// Damaged files crash neither parsing nor drawing.
     #[test]
     fn garbage_never_panics() {
         let mut r = Rng::new(42);
         let bits: [&[u8]; 14] = [
-            b"[", b"]", b":", b"---\n", b"\n", b"[face]\n", b"color ", b"= #", b"\xff", "я".as_bytes(), b"x: -40\n", b"\t", b"look: yes\n", b"\r",
+            b"[", b"]", b":", b"---\n", b"\n", b"[face]\n", b"color ", b"= #", b"\xff", "é".as_bytes(), b"x: -40\n", b"\t", b"look: yes\n", b"\r",
         ];
         let mut good = 0;
         let mut c = art::pet_canvas();
@@ -679,17 +679,17 @@ mod tests {
         prepare(&dir).unwrap();
         let lib = Library::load(&dir);
         assert_eq!((lib.skins.len(), lib.errors.len()), (3, 0));
-        assert!(lib.find("frog").is_some() && lib.find("нет").is_none());
-        std::fs::write(dir.join("frog.txt"), "моё").unwrap();
-        std::fs::write(dir.join(GUIDE.0), "моё").unwrap();
+        assert!(lib.find("frog").is_some() && lib.find("none").is_none());
+        std::fs::write(dir.join("frog.txt"), "mine").unwrap();
+        std::fs::write(dir.join(GUIDE.0), "mine").unwrap();
         std::fs::remove_file(dir.join("bee.txt")).unwrap();
         prepare(&dir).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("frog.txt")).unwrap(), "моё");
-        assert_eq!(std::fs::read_to_string(dir.join(GUIDE.0)).unwrap(), "моё");
+        assert_eq!(std::fs::read_to_string(dir.join("frog.txt")).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(dir.join(GUIDE.0)).unwrap(), "mine");
         assert!(!dir.join("bee.txt").exists());
         let lib = Library::load(&dir);
         assert_eq!(lib.skins.len(), 1);
-        assert!(lib.errors[0].starts_with("frog.txt: строка 1"));
+        assert!(lib.errors[0].starts_with("frog.txt: line 1"));
     }
 
     #[test]
@@ -698,12 +698,12 @@ mod tests {
         let dir = &t.0;
         std::fs::create_dir_all(dir.join("dir.txt")).unwrap();
         std::fs::write(dir.join("ok.TXT"), "name: ok\n[head]\nk").unwrap();
-        std::fs::write(dir.join("note.md"), "мимо").unwrap();
-        std::fs::write(dir.join(".hidden.txt"), "мимо").unwrap();
+        std::fs::write(dir.join("note.md"), "ignored").unwrap();
+        std::fs::write(dir.join(".hidden.txt"), "ignored").unwrap();
         std::fs::write(dir.join("big.txt"), vec![b'#'; 300_000]).unwrap();
         std::fs::write(dir.join("new\nline.txt"), "name: ok\n[head]\nk").unwrap();
         std::os::unix::fs::symlink("/etc/hosts", dir.join("link.txt")).unwrap();
-        std::os::unix::fs::symlink("нет", dir.join("broken.txt")).unwrap();
+        std::os::unix::fs::symlink("none", dir.join("broken.txt")).unwrap();
         let pipe = std::ffi::CString::new(dir.join("pipe.txt").to_str().unwrap()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
         let lib = Library::load(dir);

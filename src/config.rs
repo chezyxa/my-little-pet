@@ -1,4 +1,4 @@
-//! Настройки: простой файл «ключ=значение».
+//! Settings: a simple "key=value" file.
 
 use crate::pet::{Accessory, Costume, Pep};
 use std::path::PathBuf;
@@ -9,20 +9,20 @@ pub struct Config {
     pub accessory: Accessory,
     pub scale: f64,
     pub surf: bool,
-    /// Костюм из файла: имя без расширения; пусто — нет.
+    /// Costume from a file: name without extension; empty means none.
     pub skin: String,
-    /// Гости из локальной сети: только по желанию.
+    /// Guests from the local network: opt-in only.
     pub guests: bool,
     pub pep: Pep,
     pub sounds: bool,
-    /// Напоминать об отдыхе.
+    /// Remind to take breaks.
     pub remind: bool,
-    /// Затихать, пока работает микрофон.
+    /// Go quiet while the microphone is in use.
     pub auto_quiet: bool,
-    /// Unix-секунды; 0 — нет.
+    /// Unix seconds; 0 means none.
     pub quiet_until: i64,
     pub tea_at: i64,
-    /// Текст таблички; пусто — нет.
+    /// Sign text; empty means none.
     pub note: String,
 }
 
@@ -84,7 +84,7 @@ impl Config {
     pub fn save(&self) {
         let r = std::fs::create_dir_all(dir()).and_then(|_| std::fs::write(dir().join("settings.txt"), self.text()));
         if let Err(e) = r {
-            eprintln!("не удалось сохранить настройки: {e}");
+            eprintln!("could not save settings: {e}");
         }
     }
 }
@@ -96,8 +96,8 @@ mod tests {
     #[test]
     fn round_trip_and_garbage() {
         assert!(!Config::parse("").guests && !Config::parse("guests=1").guests);
-        let c = Config { auto: false, costume: Costume::Pirate, accessory: Accessory::Scarf, scale: 4.0, surf: true, skin: "моя = лягушка".into(), guests: true, pep: Pep::Lazy, sounds: true, remind: false, auto_quiet: false, quiet_until: 5, tea_at: 7, note: "хлеб=2, молоко".into() };
+        let c = Config { auto: false, costume: Costume::Pirate, accessory: Accessory::Scarf, scale: 4.0, surf: true, skin: "my = frog".into(), guests: true, pep: Pep::Lazy, sounds: true, remind: false, auto_quiet: false, quiet_until: 5, tea_at: 7, note: "bread=2, milk".into() };
         assert_eq!(Config::parse(&c.text()).text(), c.text());
-        assert_eq!(Config::parse("scale=999\ncostume=???\nчушь").text(), Config::default().text());
+        assert_eq!(Config::parse("scale=999\ncostume=???\ngarbage").text(), Config::default().text());
     }
 }

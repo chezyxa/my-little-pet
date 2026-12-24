@@ -1,19 +1,19 @@
-//! Сцена визита: уход за край экрана, вход из-за края и общие забавы двух питомцев.
-//! Соединяет автомат из `guests.rs` с обычным `Pet`; от macOS не зависит.
+//! The visit scene: leaving past the screen edge, entering from it, and games for two pets.
+//! Connects the state machine in `guests.rs` with an ordinary `Pet`; independent of macOS.
 
 use crate::guests::{Out, Status, Visit, secret};
 use crate::net::{Net, Udp};
 use crate::pet::{Act, Pet};
 use crate::world::{Rect, Seg, Support, World};
 
-/// Терпение: столько ищем пешую дорогу, потом летим на шарике или спускаемся на зонтике.
+/// Patience: look for a way on foot this long, then fly by balloon or come down by umbrella.
 const PATIENCE: f64 = 18.0;
 
 fn bottom(s: &Seg) -> bool {
     !matches!(s.on, Support::Window(_))
 }
 
-/// Край экрана, за которым нет другого экрана.
+/// A screen edge with no other screen beyond it.
 fn outer(w: &World, s: &Rect, side: f64, y: f64) -> bool {
     let x = if side < 0.0 { s.x0 - 5.0 } else { s.x1 + 5.0 };
     w.screen_at(x, y - 5.0).is_none()
@@ -24,7 +24,7 @@ fn under(p: &Pet, w: &World) -> Option<Seg> {
     w.segs.iter().copied().find(|s| s.on == on && p.x >= s.x0 - 4.0 && p.x <= s.x1 + 4.0)
 }
 
-/// Шаг мимо обычной физики: за краем экрана опоры нет.
+/// A step outside normal physics: there is no support past the screen edge.
 fn glide(p: &mut Pet, w: &World, dx: f64, dy: f64, dt: f64) {
     p.t += dt;
     p.clock += dt;
@@ -41,7 +41,7 @@ fn pace(p: &Pet) -> f64 {
     165.0 * (p.scale / 3.0).max(0.8)
 }
 
-/// Мелкие реакции доигрываем, остальные дела прерываем.
+/// Let small reactions finish, interrupt everything else.
 fn passing(a: Act) -> bool {
     matches!(
         a,
@@ -51,14 +51,14 @@ fn passing(a: Act) -> bool {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
-    /// Питомец живёт как обычно, нужен `Pet::update`.
+    /// The pet lives as usual, `Pet::update` is needed.
     Free,
-    /// Кадр уже сделан здесь.
+    /// The frame has already been handled here.
     Driven,
     Over,
 }
 
-/// Уход с экрана.
+/// Leaving the screen.
 #[derive(Default)]
 struct Exit {
     t: f64,
@@ -78,7 +78,7 @@ impl Exit {
         self.t += dt;
         let own_way = (self.out.is_none() || p.act == Act::Run) && (!self.fly || p.act == Act::Balloon);
         if p.act == Act::Held || !own_way {
-            // Взяли в руки или позвали — ведём заново.
+            // It was picked up or called: start leading it again.
             (self.out, self.fly) = (None, false);
             return Step::Free;
         }
@@ -119,7 +119,7 @@ impl Exit {
                 p.hop_off(if p.x - seg.x0 < seg.x1 - p.x { seg.x0 + 8.0 } else { seg.x1 - 8.0 });
             }
         } else {
-            // С Dock — на пол сбоку от него.
+            // From the Dock to the floor beside it.
             let floor = w.segs.iter().copied().filter(|f| f.on == Support::Floor && seg.on == Support::Dock);
             let floor = floor.filter(|f| f.x1 - f.x0 > 40.0 && (f.y - seg.y).abs() < 250.0);
             match floor.min_by(|a, b| gap(a, p.x).total_cmp(&gap(b, p.x))) {
@@ -144,14 +144,14 @@ fn gap(s: &Seg, x: f64) -> f64 {
     (s.x0 - x).max(x - s.x1).max(0.0)
 }
 
-/// Бежать к точке; цель обновляем изредка, чтобы не сбивать походку.
+/// Run to a point; the target is refreshed rarely so as not to break the gait.
 fn walk(p: &mut Pet, x: f64) {
     if p.act == Act::Idle || p.t > 0.4 {
         p.stroll(x);
     }
 }
 
-/// Перейти на соседний участок: добежать до стыка и прыгнуть.
+/// Move to the neighbouring segment: run to the joint and jump.
 fn cross(p: &mut Pet, from: &Seg, to: &Seg) {
     let a = ((to.x0 + to.x1) / 2.0).clamp(from.x0 + 12.0, (from.x1 - 12.0).max(from.x0 + 12.0));
     let b = a.clamp(to.x0 + 20.0, (to.x1 - 20.0).max(to.x0 + 20.0));
@@ -162,14 +162,14 @@ fn cross(p: &mut Pet, from: &Seg, to: &Seg) {
     }
 }
 
-/// Вход из-за края экрана.
+/// Entering from past the screen edge.
 struct Entrance {
     dir: f64,
     stop: f64,
 }
 
 impl Entrance {
-    /// Ставит питомца за край; если края нет, спускает на зонтике.
+    /// Puts the pet past the edge; if there is no edge, lowers it by umbrella.
     fn start(p: &mut Pet, w: &World, near: (f64, f64)) -> Option<Entrance> {
         let s = w.nearest_screen(near.0, near.1 - 1.0);
         p.particles.clear();
@@ -178,7 +178,7 @@ impl Entrance {
         for g in w.segs.iter().filter(|g| bottom(g) && g.x1 - g.x0 > 30.0 && g.x0 >= s.x0 - 1.0 && g.x1 <= s.x1 + 1.0) {
             for (dir, edge, end) in [(1.0, s.x0, g.x0), (-1.0, s.x1, g.x1)] {
                 if (edge - end).abs() < 30.0 && outer(w, &s, -dir, g.y) {
-                    // Ближе к хозяину, чтобы быстрее встретились.
+                    // Closer to the host, so they meet sooner.
                     let d = (edge - near.0).abs();
                     if best.is_none_or(|b| d < b.0) {
                         best = Some((d, dir, *g));
@@ -199,7 +199,7 @@ impl Entrance {
     }
 
     fn step(&self, p: &mut Pet, w: &World, dt: f64) -> Step {
-        // Взяли в руки или позвали: дальше обычная физика.
+        // It was picked up or called: normal physics from here on.
         if p.act != Act::Run {
             return Step::Over;
         }
@@ -220,19 +220,19 @@ enum Scene {
     Ball,
     Swap,
     Duet,
-    /// До конца визита каждый сам по себе.
+    /// Until the end of the visit each is on its own.
     Free,
 }
 
 const SCENES: [Scene; 7] = [Scene::Hello, Scene::Hop, Scene::Dance, Scene::Ball, Scene::Swap, Scene::Duet, Scene::Free];
 
-/// Сценарий встречи: сойтись, выступить, дальше.
+/// Meeting script: come together, perform, move on.
 struct Party {
     scene: usize,
     t: f64,
-    /// Уже выступают; до этого — сходятся.
+    /// Already performing; before that they come together.
     playing: bool,
-    /// Где встречаемся: участок и места гостя и хозяина.
+    /// Where they meet: the segment and the guest's and host's spots.
     spot: Option<(Support, f64, f64)>,
     dropped: bool,
 }
@@ -250,7 +250,7 @@ impl Party {
         *self = Party { scene: (self.scene + 1).min(SCENES.len() - 1), ..Party::new() };
     }
 
-    /// Возвращает новый наряд гостя, если поменялись шапками.
+    /// Returns the guest's new outfit if they swapped hats.
     fn step(&mut self, own: &mut Pet, guest: &mut Pet, w: &World, dt: f64) -> bool {
         self.t += dt;
         if self.scene() == Scene::Free {
@@ -275,7 +275,7 @@ impl Party {
             return false;
         }
         if self.t <= dt {
-            // Начало сбора: прежние прогулки больше не важны.
+            // The gathering starts: earlier walks no longer matter.
             for p in [&mut *own, &mut *guest] {
                 if p.support.is_some() && matches!(p.act, Act::Walk | Act::Run) {
                     p.perform(Act::Idle, 3.0);
@@ -304,7 +304,7 @@ impl Party {
         let Some((on, gx, ox)) = self.spot else { return false };
         let ready = [gather(guest, w, on, gx, ox), gather(own, w, on, ox, gx)];
         if self.t > PATIENCE && !self.dropped {
-            // Пешком не вышло: опоздавший спускается на зонтике.
+            // Walking did not work out: the late one comes down by umbrella.
             self.dropped = true;
             let y = w.segs.iter().find(|g| g.on == on).map_or(own.y, |g| g.y);
             for (p, ok, x) in [(&mut *guest, ready[0], gx), (&mut *own, ready[1], ox)] {
@@ -337,7 +337,7 @@ impl Party {
         if self.scene() == Scene::Ball && !own.ball.active {
             own.throw_ball((own.x + guest.x) / 2.0, own.y - 150.0);
         }
-        // Наряд, выбранный хозяином вручную, не трогаем.
+        // Leave alone an outfit the owner chose by hand.
         if self.scene() == Scene::Swap && own.auto_costume && own.costume != guest.costume {
             let (c, a) = (own.costume, own.accessory);
             own.wear(guest.costume, a);
@@ -348,7 +348,7 @@ impl Party {
     }
 }
 
-/// Во время игры не отвлекаться: ждать, пока мяч упадёт, и сразу бежать за ним.
+/// Do not get distracted during the game: wait for the ball to drop and run after it at once.
 fn play_ball(p: &mut Pet, flying: bool) {
     if p.support.is_none() || p.act == Act::Held {
         return;
@@ -361,7 +361,7 @@ fn play_ball(p: &mut Pet, flying: bool) {
     }
 }
 
-/// Ведёт питомца на место встречи; истина — стоит там и смотрит на друга.
+/// Leads the pet to the meeting spot; true means it stands there facing its friend.
 fn gather(p: &mut Pet, w: &World, on: Support, x: f64, friend: f64) -> bool {
     let Some(seg) = under(p, w).filter(|_| p.act.grounded()) else { return false };
     if !passing(p.act) {
@@ -375,7 +375,7 @@ fn gather(p: &mut Pet, w: &World, on: Support, x: f64, friend: f64) -> bool {
             if p.act != Act::Idle {
                 p.perform(Act::Idle, 3.0);
             }
-            // Стоим, пока не подойдёт друг: сам себе занятие не ищет.
+            // Stand until the friend arrives: it does not look for things to do.
             (p.t, p.dur) = (0.0, 3.0);
             p.facing = if friend < p.x { -1.0 } else { 1.0 };
             return true;
@@ -395,17 +395,17 @@ fn gather(p: &mut Pet, w: &World, on: Support, x: f64, friend: f64) -> bool {
     false
 }
 
-/// Гость на нашем столе.
+/// A guest on our desktop.
 pub struct Guest {
     pub pet: Pet,
-    /// Ещё не выходил на сцену.
+    /// Has not come on stage yet.
     fresh: bool,
     entrance: Option<Entrance>,
     party: Party,
     exit: Option<Exit>,
 }
 
-/// Для меню: что сейчас с гостями.
+/// For the menu: what is going on with guests.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Info {
     pub on: bool,
@@ -414,7 +414,7 @@ pub struct Info {
     pub status: Status,
 }
 
-/// Всё гостевое хозяйство приложения. Пока выключено, сокета нет и работы нет.
+/// Everything about guests in the app. While off, there is no socket and no work.
 pub struct Guests<N: Net = Udp> {
     on: bool,
     open: fn(f64) -> std::io::Result<N>,
@@ -425,7 +425,7 @@ pub struct Guests<N: Net = Udp> {
     visit: Visit,
     exit: Option<Exit>,
     entrance: Option<Entrance>,
-    /// Вернулся, но на сцену ещё не вышел.
+    /// It is back but has not come on stage yet.
     returning: bool,
     pub guest: Option<Guest>,
 }
@@ -453,7 +453,7 @@ impl<N: Net> Guests<N> {
         }
     }
 
-    /// Включить или выключить; при выключении все сразу по домам, сокет закрыт.
+    /// Turn on or off; turning off sends everyone home at once and closes the socket.
     pub fn enable(&mut self, on: bool, now: f64, pet: &mut Pet) {
         if on == self.on {
             return;
@@ -462,7 +462,7 @@ impl<N: Net> Guests<N> {
         self.retry = f64::NEG_INFINITY;
         self.polled = f64::NEG_INFINITY;
         if on {
-            // Новый номер при каждом включении: по нему питомца не отследить.
+            // A new number each time it is turned on, so the pet cannot be tracked by it.
             self.visit = Visit::new(self.rand);
         } else if let Some(mut net) = self.net.take() {
             let out = self.visit.close(now, &mut net);
@@ -474,12 +474,12 @@ impl<N: Net> Guests<N> {
         Info { on: self.on, online: self.net.is_some(), peers: self.visit.free_peers(), status: self.visit.status() }
     }
 
-    /// Своего питомца на столе нет.
+    /// Our own pet is not on the desktop.
     pub fn away(&self) -> bool {
         self.visit.status() == Status::Away
     }
 
-    /// Нужны частые кадры.
+    /// Frequent frames are needed.
     pub fn lively(&self) -> bool {
         let moving = |p: &Pet| !p.act.grounded() || matches!(p.act, Act::Walk | Act::Run | Act::Skate | Act::Kick);
         self.exit.is_some() || self.entrance.is_some() || self.guest.as_ref().is_some_and(|g| g.entrance.is_some() || moving(&g.pet))
@@ -501,7 +501,7 @@ impl<N: Net> Guests<N> {
         self.polled = f64::NEG_INFINITY;
     }
 
-    /// Сеть и договорённости: несколько раз в секунду, даже когда питомец спрятан.
+    /// Network and agreements: several times a second, even when the pet is hidden.
     pub fn poll(&mut self, now: f64, pet: &mut Pet, hidden: bool) {
         if !self.on || now - self.polled < 0.24 {
             return;
@@ -513,7 +513,7 @@ impl<N: Net> Guests<N> {
         }
         let Some(net) = &mut self.net else { return };
         if hidden {
-            // Спрятали — гость уходит сразу, свой никуда не идёт.
+            // Hidden: the guest leaves at once, ours goes nowhere.
             if self.guest.take().is_some() {
                 self.visit.guest_departed(now);
             }
@@ -544,7 +544,7 @@ impl<N: Net> Guests<N> {
                     self.exit = None;
                     self.returning = true;
                     if pet.auto_costume {
-                        // Обменялся нарядом: костюм из файла остался в гостях.
+                        // It swapped outfits: the costume from a file stayed with the neighbour.
                         if c != pet.costume {
                             pet.skin = None;
                         }
@@ -572,7 +572,7 @@ impl<N: Net> Guests<N> {
         }
     }
 
-    /// Кадр сцены. Истина — своим питомцем в этом кадре управляли здесь, `Pet::update` не нужен.
+    /// A stage frame. True means our pet was driven here this frame and `Pet::update` is not needed.
     pub fn frame(&mut self, now: f64, dt: f64, pet: &mut Pet, w: &mut World) -> bool {
         if self.returning && !self.away() {
             self.returning = false;
@@ -632,10 +632,10 @@ impl<N: Net> Guests<N> {
         if step == Step::Driven {
             return;
         }
-        // Мяч один на двоих, и считает его хозяйский питомец.
+        // There is one ball for two, and the host's pet simulates it.
         let ball = pet.ball;
         g.pet.ball = ball;
-        // Чужие окна гость не двигает.
+        // A guest does not move other people's windows.
         let can = std::mem::take(&mut w.can_move_windows);
         g.pet.update(w, dt);
         w.can_move_windows = can;
@@ -665,9 +665,9 @@ mod tests {
         let (screens, windows, dock) = match kind {
             0 => (vec![screen], two, dock(300.0, 1100.0)),
             1 => (vec![screen], two, None),
-            // Dock во всю ширину и окно на весь экран.
+            // A full-width Dock and a full-screen window.
             2 => (vec![screen], vec![win(1, 0.0, 40.0, 1728.0, 1000.0)], dock(4.0, 1720.0)),
-            // Средний экран из трёх, пешком за край не выйти.
+            // The middle screen of three: no way past the edge on foot.
             _ => {
                 let side = |x: f64| Rect::new(x, 0.0, 1728.0, 1117.0);
                 (vec![screen, side(-1728.0), side(1728.0)], vec![], dock(300.0, 1100.0))
@@ -700,7 +700,7 @@ mod tests {
             Mac { pet, world, g, now: 0.0, hidden: false, guest_kicks: 0, together: 0.0 }
         }
 
-        /// Порядок вызовов тот же, что в `App::tick`.
+        /// The same call order as in `App::tick`.
         fn step(&mut self) {
             self.now += DT;
             self.g.poll(self.now, &mut self.pet, self.hidden);
@@ -759,7 +759,7 @@ mod tests {
                     run(&mut m, 40.0);
                     assert!(m[0].g.away() && m[1].g.guest.is_some(), "{from}->{to} seed {seed}: {:?} {:?}", m[0].pet.act, m[0].g.info());
                     run(&mut m, 80.0);
-                    assert!(m[1].together > 5.0, "{from}->{to} seed {seed}: вместе {}", m[1].together);
+                    assert!(m[1].together > 5.0, "{from}->{to} seed {seed}: together {}", m[1].together);
                     let new = m[1].g.guest.as_ref().map(|g| g.pet.costume);
                     run(&mut m, 60.0);
                     assert!(m.iter().all(Mac::settled), "{from}->{to} seed {seed}");
@@ -769,7 +769,7 @@ mod tests {
                 }
             }
         }
-        assert!(kicks > 60, "гость почти не играл в мяч: {kicks}");
+        assert!(kicks > 60, "the guest hardly played ball: {kicks}");
     }
 
     #[test]
@@ -784,7 +784,7 @@ mod tests {
         assert!(m[0].pet.costume == Costume::Pirate && m[1].pet.costume == Costume::King);
     }
 
-    /// Хватают мышью, прячут, зовут, меняют окна, рвут сеть и выключают гостей: все дома.
+    /// Grab with the mouse, hide, call, change windows, cut the network and turn guests off: everyone is home.
     #[test]
     fn meddling_never_loses_anyone() {
         let mut away = 0;
@@ -810,7 +810,7 @@ mod tests {
                         225..228 => {
                             x.g.enable(false, x.now, &mut x.pet);
                             x.g.enable(true, x.now, &mut x.pet);
-                            // Машина та же, адрес новый.
+                            // Same machine, new address.
                             x.g.net = Some(node(&h));
                         }
                         228..230 => h.borrow_mut().dead.push(x.g.net.as_ref().unwrap().at),
@@ -842,14 +842,14 @@ mod tests {
     #[test]
     fn disabled_means_no_socket() {
         let mut pet = Pet::new(0.0, 0.0, 3.0, 1);
-        let mut g: Guests<Fake> = Guests::with(|_| panic!("сокет без разрешения"), secret);
+        let mut g: Guests<Fake> = Guests::with(|_| panic!("a socket without permission"), secret);
         for i in 0..100 {
             g.poll(i as f64, &mut pet, false);
             assert!(!g.frame(i as f64, 0.1, &mut pet, &mut desk(0)));
             g.go(i as f64, &pet);
         }
         assert!(g.net.is_none() && !g.info().on);
-        // Закрытие освобождает сеть.
+        // Closing releases the network.
         let h = hub(0.0, 0.0, 0.0, 1);
         let mut m = Mac::new(&h, 0, 1);
         m.g.enable(false, 1.0, &mut m.pet);

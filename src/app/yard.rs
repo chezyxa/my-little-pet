@@ -1,4 +1,4 @@
-//! Окна домика и цветка, меню «Коллекция».
+//! House and flower windows, the Collection menu.
 
 use super::*;
 use crate::art::yard::{self as art, HouseLook, PorchLook};
@@ -19,7 +19,7 @@ pub struct Yard {
     house_look: Option<HouseLook>,
     flower_look: Option<FlowerLook>,
     scale: f64,
-    /// Строка «Найдено N из M», что дальше, затем находки по порядку.
+    /// The "Found N of M" line, what comes next, then the finds in order.
     items: Vec<Retained<NSMenuItem>>,
 }
 
@@ -43,7 +43,7 @@ impl Yard {
     pub fn new(mtm: MainThreadMarker, menu: &NSMenu, scale: f64) -> Yard {
         let overlay = |canvas| {
             let o = Overlay::new(mtm, Who::Pet, canvas);
-            // Выше Dock, но позади питомца. Мышь эти окна не ловят никогда.
+            // Above the Dock but behind the pet. These windows never catch the mouse.
             o.win.setLevel(21);
             o
         };
@@ -61,7 +61,7 @@ impl Yard {
             })
             .collect();
         let root = NSMenuItem::new(mtm);
-        root.setTitle(ns_string!("Коллекция"));
+        root.setTitle(ns_string!("Collection"));
         root.setSubmenu(Some(&sub));
         menu.insertItem_atIndex(&root, 3.min(menu.numberOfItems()));
         let mut y = Yard {
@@ -79,7 +79,7 @@ impl Yard {
             scale,
             items,
         };
-        // Улитка ползает перед домиком.
+        // The snail crawls in front of the house.
         y.snail_win.win.setLevel(22);
         y.resize(scale);
         for i in 0..finds::ALL.len() {
@@ -88,14 +88,14 @@ impl Yard {
         y
     }
 
-    /// Обновить строку находки и общий счёт.
+    /// Update a find's line and the total.
     fn list(&self, i: usize) {
-        let total = format!("Найдено {} из {}", self.home.distinct(), finds::ALL.len());
+        let total = format!("Found {} of {}", self.home.distinct(), finds::ALL.len());
         self.items[0].setTitle(&NSString::from_str(&total));
         let next = home::PORCH.iter().find(|p| p.1 > self.home.distinct());
         self.items[1].setTitle(&NSString::from_str(&match next {
-            Some((what, n)) => format!("У готового домика появится: {what} (нужно разных находок: {n})"),
-            None => "Всё для двора уже открыто".into(),
+            Some((what, n)) => format!("Next at the finished house: {what} (different finds needed: {n})"),
+            None => "Everything for the yard is unlocked".into(),
         }));
         let (f, n, it) = (&finds::ALL[i], self.home.count(i), &self.items[i + 2]);
         let title = if n > 0 { format!("{} ×{n} — {}", f.name, f.rarity.label()) } else { "???".into() };
@@ -114,7 +114,7 @@ impl Yard {
         self.snail_win.resize(scale);
     }
 
-    /// Раз в секунду: где что стоит и что пора делать.
+    /// Once a second: where things stand and what needs doing.
     pub fn settle(&mut self, w: &mut World, scale: f64) {
         let now = unix_now();
         self.home.sync(now);

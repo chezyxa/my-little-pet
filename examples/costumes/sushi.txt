@@ -1,5 +1,5 @@
-# Суши: рис, ломтик лосося и пара палочек за спиной.
-name: Суши
+# Sushi: rice, a slice of salmon and a pair of chopsticks on the back.
+name: Sushi
 author: My little pet
 
 color A = #ff9068
@@ -8,7 +8,7 @@ color C = #e56a48
 color D = #24382f
 color E = #3d5a4b
 
-# Палочки торчат из-за головы.
+# Chopsticks stick out from behind the head.
 [head]
 depth: behind
 x: 1
@@ -25,7 +25,7 @@ nnn................ttn
 ........nnnttn........
 .........nttn.........
 
-# Лосось с полосками и поясок из нори.
+# Striped salmon and a nori belt.
 [head]
 y: -2
 ....AABAAAADDDDAAABAAA....
@@ -35,12 +35,12 @@ AAABAAAABAADDEDBAAAABAAAAA
 AABAAAABAAADDEDAAAABAAAABA
 .CCCCCCCCCCDDDDCCCCCCCCCC.
 
-# Рис под лососем.
+# Rice under the salmon.
 [head]
 y: -3
 wwswwwwswwwwwswwww
 
-# Рис снизу.
+# Rice at the bottom.
 [body]
 .wwww.wwwww..wwww.
 wwwwwwwwwwwwwwwwww

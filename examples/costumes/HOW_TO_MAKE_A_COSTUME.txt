@@ -1,0 +1,115 @@
+HOW TO MAKE A COSTUME FOR YOUR PET
+
+A costume is a plain text file. No programming needed:
+one letter in the drawing is one pixel.
+
+1. Copy any example in this folder, such as frog.txt,
+   and give the copy your own name: my-cap.txt.
+2. Open it in any text editor. In TextEdit, first choose
+   Format > Make Plain Text. A font where all letters have
+   the same width works best: Menlo or Monaco.
+3. Change the drawing and save the file.
+4. In the pet's menu choose Costume > Reload costumes.
+   If something is wrong, a line with the file and line number
+   will appear there.
+
+
+A COMPLETE EXAMPLE
+====
+name: Cap
+author: Your name
+color A = #ff8800
+
+[head]
+y: -1
+....AAAAAAAA......
+..AAAAAAAAAAAA....
+..AAAAwwAAAAAA....
+RRRRRRRRRRRRRRRRRR
+====
+
+
+START OF THE FILE
+
+name: …              name in the menu, required (up to 32 characters)
+author: …            the author, if you like
+color A = #ff8800    your own colour: a Latin letter or a digit
+# …                  a note to yourself, the pet will skip it
+
+
+READY-MADE COLOURS (upper and lower case letters are different colours)
+
+.  transparent
+k  black            w  white
+s  grey             S  dark grey         d  graphite
+r  red              R  dark red
+o  the pet's colour O  the same, darker  q  the same, lighter
+y  yellow           Y  gold
+g  green            G  dark green
+c  light blue       b  blue              B  dark blue
+p  purple           P  dark purple
+m  pink             M  dark pink
+t  beige            n  brown             N  dark brown
+
+
+LAYERS
+
+Next come the layers: where to draw goes in square brackets,
+and the drawing itself goes below.
+
+[head]   head: the bottom row of the drawing lies on top of the head
+[face]   face: the bottom row is level with the bottom of the eyes,
+         and the layer follows the gaze
+[body]   body: the bottom row is at the feet
+[back]   back: like body, but drawn behind the pet
+
+The drawing is centred automatically. The pet is 18 pixels wide and
+12 pixels tall. Here is its map:
+
+oooooooooooooooooo   ← top of the head
+oooooooooooooooooo
+oooooooooooooooooo
+ooookkooooookkoooo   ← eyes
+ooookkooooookkoooo
+ooookkooooookkoooo
+ooookkooooookkoooo
+oooooooooooooooooo
+oooooooooooooooooo
+oooooooooooooooooo
+oooooooooooooooooo
+oooooooooooooooooo   ← bottom of the body, legs are below
+
+Layers are drawn in order: each one goes on top of the previous one.
+Settings go right under the layer name, before the drawing. All are optional:
+
+x: 3             move forward, where the pet is looking (-3 is backward)
+y: -2            move up, or down with a minus (hats sit better with y: -1)
+fps: 4           animation speed, frames per second (0.1 to 12, normally 2)
+depth: behind    draw behind the body; front draws in front of it
+mirror: no       do not mirror the drawing on turning (for letters and digits)
+look: yes        move the layer with the gaze; no keeps it still
+
+
+ANIMATION
+
+Draw several frames in a row and separate them with a line of ---
+Examples: the antennae in bee.txt and the blinking in frog.txt.
+
+
+GOOD TO KNOW
+
+- Short rows are padded with empty space on the right.
+- When the pet crouches, the costume crouches too; no need to think about it.
+- It always wears a nightcap while asleep.
+- Props in its hands are drawn on top of the costume.
+- Limits: files up to 64 KB, 16 layers, 16 frames per layer,
+  drawings up to 64 × 48, shifts up to 40, 100 costumes in total.
+
+
+FOR THOSE WHO LIKE THE TERMINAL
+
+my-little-pet --check my-cap.txt                check a file
+my-little-pet --preview my-cap.txt cap.bmp      see the costume in different poses
+
+In the built app the program is inside:
+My little pet.app/Contents/MacOS/my-little-pet

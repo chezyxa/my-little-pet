@@ -1,7 +1,7 @@
-//! Опрос macOS: окна, Dock, курсор, питание. Весь FFI к C-фреймворкам живёт здесь.
+//! Polling macOS: windows, Dock, cursor, power. All FFI to the C frameworks lives here.
 //!
-//! Список окон без разрешения «Запись экрана» отдаёт только рамки и имена программ —
-//! заголовки и содержимое окон питомцу недоступны и не нужны.
+//! Without the Screen Recording permission the window list gives only frames and app names:
+//! window titles and contents are neither available to the pet nor needed.
 
 use crate::places::Place;
 use crate::world::{Dock, Rect, Win, World};
@@ -69,7 +69,7 @@ const fn code(s: &[u8; 4]) -> u32 {
     u32::from_be_bytes(*s)
 }
 
-/// Список чисел из свойства CoreAudio; пусто при ошибке.
+/// A list of numbers from a CoreAudio property; empty on error.
 fn audio(id: u32, selector: &[u8; 4], scope: &[u8; 4]) -> Vec<u32> {
     let a = AudioAddress { selector: code(selector), scope: code(scope), element: 0 };
     unsafe {
@@ -86,18 +86,18 @@ fn audio(id: u32, selector: &[u8; 4], scope: &[u8; 4]) -> Vec<u32> {
     }
 }
 
-/// Слушает ли микрофон хоть одна программа. Сам звук недоступен, и разрешение не нужно.
+/// Whether any app is listening to the microphone. The sound itself is unavailable, and no permission is needed.
 pub fn mic_in_use() -> bool {
     let procs = audio(1, b"prs#", b"glob");
     if !procs.is_empty() {
         return procs.iter().any(|&p| audio(p, b"piri", b"glob").first() == Some(&1));
     }
-    // До macOS 14: признак общий для устройства, поэтому гарнитуру, где идёт и звук, не считаем.
+    // Before macOS 14 the flag is shared by the whole device, so a headset that also plays sound is not counted.
     let (i, o) = (audio(1, b"dIn ", b"glob"), audio(1, b"dOut", b"glob"));
     i != o && i.first().is_some_and(|&d| audio(d, b"gone", b"glob").first() == Some(&1))
 }
 
-/// Звук идёт в наушники: проводные или по Bluetooth.
+/// Sound goes to headphones: wired or Bluetooth.
 pub fn headphones() -> Option<bool> {
     let d = *audio(1, b"dOut", b"glob").first()?;
     let kind = *audio(d, b"tran", b"glob").first()?;
@@ -105,14 +105,14 @@ pub fn headphones() -> Option<bool> {
     Some(wired || kind == code(b"blue") || kind == code(b"blea"))
 }
 
-/// Сколько всего в Корзине: только счётчик папки, имена не читаются.
+/// How many items are in the Trash: only the folder's counter, names are not read.
 pub fn trash_count() -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
     let m = std::fs::symlink_metadata(std::path::Path::new(&std::env::var_os("HOME")?).join(".Trash")).ok()?;
     Some(m.nlink().saturating_sub(2) as u32)
 }
 
-/// Владеющая ссылка на объект CoreFoundation.
+/// An owning reference to a CoreFoundation object.
 struct Owned(Cf);
 
 impl Drop for Owned {
@@ -161,14 +161,14 @@ pub fn accessibility() -> bool {
     unsafe { AXIsProcessTrusted() != 0 }
 }
 
-/// Показать системный запрос на «Универсальный доступ».
+/// Show the system prompt for Accessibility access.
 pub fn ask_accessibility() -> bool {
     let yes = NSNumber::new_bool(true);
     let d = NSDictionary::from_slices(&[ns_string!("AXTrustedCheckOptionPrompt")], &[&*yes]);
     unsafe { AXIsProcessTrustedWithOptions(Retained::as_ptr(&d) as Cf) != 0 }
 }
 
-/// Окно, на котором сейчас катаются. При уничтожении встаёт на место.
+/// The window being surfed right now. Goes back to its place when dropped.
 pub struct Surf {
     pub id: u32,
     el: Owned,
@@ -222,14 +222,14 @@ impl Drop for Surf {
 
 #[derive(Default)]
 pub struct Poller {
-    /// Высота главного экрана: перевод координат AppKit (Y вверх) в глобальные (Y вниз).
+    /// Height of the main screen: converts AppKit coordinates (Y up) to global ones (Y down).
     pub primary_h: f64,
     pub apps: usize,
     keys: u32,
     key_log: Vec<(f64, u32)>,
     dock_ax: Option<Rect>,
     own_pid: i32,
-    /// Полноэкранная программа на экране с питомцем.
+    /// A full-screen app on the pet's screen.
     fullscreens: Vec<Rect>,
 }
 
@@ -245,7 +245,7 @@ impl Poller {
 
     pub fn windows(&mut self, w: &mut World) {
         autoreleasepool(|_| {
-            // Только видимые окна, без элементов рабочего стола.
+            // Only visible windows, without desktop elements.
             let Some(list) = (unsafe { Retained::from_raw(CGWindowListCopyWindowInfo(1 | 16, 0)) }) else {
                 return;
             };
@@ -259,7 +259,7 @@ impl Poller {
                     continue;
                 }
                 let Some(b) = d.objectForKey(ns_string!("kCGWindowBounds")) else { continue };
-                // CGRectCreateDictionaryRepresentation: словарь NSString -> NSNumber.
+                // CGRectCreateDictionaryRepresentation: an NSString -> NSNumber dictionary.
                 let b: Retained<NSDictionary<NSString, AnyObject>> = unsafe { Retained::cast_unchecked(b) };
                 let g = |k: &NSString| num(&b, k).unwrap_or(0.0);
                 let rect = Rect::new(g(ns_string!("X")), g(ns_string!("Y")), g(ns_string!("Width")), g(ns_string!("Height")));
@@ -286,7 +286,7 @@ impl Poller {
         self.fullscreens.iter().any(|s| s.contains(x, y - 1.0))
     }
 
-    /// Раз в секунду: экраны, Dock, батарея, нагрузка, время, активная программа.
+    /// Once a second: screens, Dock, battery, load, time, active app.
     pub fn slow(&mut self, w: &mut World, mtm: MainThreadMarker, now: f64) {
         autoreleasepool(|_| {
             let screens = NSScreen::screens(mtm);
@@ -302,7 +302,7 @@ impl Poller {
             self.dock(w, &screens);
 
             w.idle = unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) };
-            // Только счётчик нажатий: какие именно клавиши нажаты, узнать нельзя.
+            // Only a counter of key presses: which keys were pressed cannot be known.
             let keys = unsafe { CGEventSourceCounterForEventType(0, 10) };
             if self.keys != 0 {
                 self.key_log.push((now, keys.wrapping_sub(self.keys)));
@@ -355,7 +355,7 @@ impl Poller {
         for (s, r) in screens.iter().zip(w.screens.clone()) {
             let inset = s.visibleFrame().origin.y - s.frame().origin.y;
             if inset < 12.0 {
-                continue; // Dock скрыт, сбоку или на другом экране.
+                continue; // The Dock is hidden, on the side or on another screen.
             }
             if accessibility() {
                 self.dock_ax = dock_by_ax().or(self.dock_ax);
@@ -363,7 +363,7 @@ impl Poller {
             let rect = match self.dock_ax {
                 Some(a) if a.w() > 50.0 && a.y1 > r.y1 - 40.0 => a,
                 _ => {
-                    // Без «Универсального доступа» ширину оцениваем по числу иконок.
+                    // Without Accessibility access the width is estimated from the number of icons.
                     let n = |k: &NSString| p.arrayForKey(k).map_or(0, |a| a.count());
                     let pinned = n(ns_string!("persistent-apps"));
                     let others = n(ns_string!("persistent-others"));

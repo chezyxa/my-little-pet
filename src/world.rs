@@ -1,4 +1,4 @@
-//! Геометрия рабочего стола. Координаты глобальные, в пунктах, ось Y вниз.
+//! Desktop geometry. Coordinates are global, in points, with Y pointing down.
 
 use crate::places::{Place, Places};
 
@@ -32,7 +32,7 @@ pub enum Support {
     Window(u32),
 }
 
-/// Горизонтальный участок, на котором можно стоять.
+/// A horizontal segment that can be stood on.
 #[derive(Clone, Copy, Debug)]
 pub struct Seg {
     pub on: Support,
@@ -52,22 +52,22 @@ pub struct Win {
 pub struct Dock {
     pub rect: Rect,
     pub tile: f64,
-    /// На сколько пунктов вырастает иконка под курсором.
+    /// How many points an icon grows under the cursor.
     pub magnify: f64,
 }
 
 #[derive(Default, Clone)]
 pub struct World {
     pub screens: Vec<Rect>,
-    /// От переднего окна к заднему.
+    /// From the front window to the back one.
     pub windows: Vec<Win>,
     pub dock: Option<Dock>,
-    /// Каким местом считается программа каждого окна (по pid).
+    /// What place each window's app counts as (by pid).
     pub places: Places,
     pub front_place: Option<Place>,
     pub segs: Vec<Seg>,
     pub cursor: (f64, f64),
-    /// Секунды без ввода от пользователя.
+    /// Seconds without user input.
     pub idle: f64,
     pub typing: bool,
     pub music: bool,
@@ -78,7 +78,7 @@ pub struct World {
     pub month: u32,
     pub day: u32,
     pub can_move_windows: bool,
-    /// Домик и цветок.
+    /// House and flower.
     pub nest: crate::home::Nest,
 }
 
@@ -108,7 +108,7 @@ impl World {
         self.hour >= 23 || self.hour < 7
     }
 
-    /// Насколько Dock приподнят увеличением иконок в точке x.
+    /// How far the Dock is raised by icon magnification at point x.
     pub fn dock_lift(&self, x: f64) -> f64 {
         let Some(d) = self.dock else { return 0.0 };
         let (cx, cy) = self.cursor;
@@ -119,7 +119,7 @@ impl World {
         d.magnify * (0.5 + 0.5 * (k * std::f64::consts::PI).cos())
     }
 
-    /// Пересчитать поверхности: пол, Dock и видимые части верхних кромок окон.
+    /// Recompute the surfaces: floor, Dock and visible parts of windows' top edges.
     pub fn rebuild(&mut self) {
         let mut segs = Vec::new();
         for s in &self.screens {

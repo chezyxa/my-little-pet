@@ -1,4 +1,4 @@
-//! Приложение: прозрачные окна, меню и главный цикл.
+//! The application: transparent windows, menu and main loop.
 
 use crate::aide::Aide;
 use crate::art;
@@ -45,10 +45,10 @@ enum Input {
 }
 
 thread_local! {
-    // Очередь развязывает обработчики AppKit и главный цикл: меню крутит свой runloop.
+    // The queue decouples AppKit handlers from the main loop: a menu spins its own run loop.
     static INPUT: RefCell<Vec<Input>> = const { RefCell::new(Vec::new()) };
     static MENU: RefCell<Option<Retained<NSMenu>>> = const { RefCell::new(None) };
-    /// Текст таблички: диалог открывается вне главного цикла.
+    /// Sign text: the dialog opens outside the main loop.
     static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -146,7 +146,7 @@ impl Drop for Image {
     }
 }
 
-/// Прозрачное окно поверх всего, в котором живёт один спрайт.
+/// A transparent window above everything that holds a single sprite.
 struct Overlay {
     win: Retained<NSPanel>,
     view: Retained<SpriteView>,
@@ -173,7 +173,7 @@ impl Overlay {
         win.setHasShadow(false);
         win.setHidesOnDeactivate(false);
         win.setIgnoresMouseEvents(true);
-        // Выше Dock (20) и строки меню (24), но ниже выпадающих меню.
+        // Above the Dock (20) and the menu bar (24), but below pop-up menus.
         win.setLevel(25);
         win.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
@@ -210,7 +210,7 @@ impl Overlay {
         }
     }
 
-    /// Окно ловит мышь, только когда курсор на самом спрайте.
+    /// The window catches the mouse only when the cursor is on the sprite itself.
     fn set_solid(&mut self, on: bool) {
         if on != self.solid {
             self.solid = on;
@@ -219,7 +219,7 @@ impl Overlay {
     }
 
     fn place(&mut self, x: f64, y: f64) {
-        // Половина пункта — физический пиксель Retina.
+        // Half a point is one physical Retina pixel.
         let p = ((x * 2.0).round() / 2.0, (y * 2.0).round() / 2.0);
         if p != self.pos {
             self.pos = p;
@@ -233,7 +233,7 @@ impl Overlay {
         }
         self.shown.clone_from(&self.canvas.px);
         if let (Some(img), Some(layer)) = (Image::new(&self.canvas.px, self.canvas.w, self.canvas.h), self.view.layer()) {
-            // CGImage — допустимое содержимое слоя; слой удерживает его сам.
+            // A CGImage is valid layer contents; the layer retains it itself.
             unsafe { layer.setContents(Some(&*img.0.as_ptr().cast::<AnyObject>())) };
         }
     }
@@ -276,7 +276,7 @@ mod tag {
     pub const VISIT: isize = 541;
     pub const RECALL: isize = 542;
     pub const SEE_OFF: isize = 543;
-    /// Заголовок подменю и строка состояния.
+    /// Submenu title and status line.
     pub const GUESTS_MENU: isize = 544;
     pub const GUESTS_INFO: isize = 545;
 }
@@ -294,9 +294,9 @@ struct App {
     helper: helper::Helper,
     guests: Guests,
     guest: Option<Overlay>,
-    /// Что показано в меню о гостях.
+    /// What the menu shows about guests.
     guest_info: Info,
-    /// Пока идёт визит, система не должна усыплять таймер.
+    /// During a visit the system must not put the timer to sleep.
     awake: Option<Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>>,
     surf: Option<Surf>,
     items: Vec<Retained<NSMenuItem>>,
@@ -306,7 +306,7 @@ struct App {
     start: Instant,
     last: f64,
     frame: u64,
-    /// Работаем на пониженной частоте.
+    /// Running at a reduced frame rate.
     calm: bool,
     polled: f64,
     hidden: bool,
@@ -315,7 +315,7 @@ struct App {
     ball_prev: (f64, f64),
     log: bool,
     logged: Option<Act>,
-    /// Когда обновляли слова о характере в меню.
+    /// When the character wording in the menu was last updated.
     worded: f64,
 }
 
@@ -352,9 +352,9 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     };
     let line = |m: &NSMenu| m.addItem(&NSMenuItem::separatorItem(mtm));
 
-    item(&menu, "Позвать к курсору", tag::CALL);
-    item(&menu, "Бросить мячик", tag::BALL);
-    let m = sub("Попросить");
+    item(&menu, "Call to the cursor", tag::CALL);
+    item(&menu, "Throw a ball", tag::BALL);
+    let m = sub("Ask to");
     for (i, t) in Trick::ALL.iter().enumerate() {
         item(&m, t.label(), tag::TRICK + i as isize);
     }
@@ -365,77 +365,77 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
         }
     };
     line(&menu);
-    let m = sub("Чайный таймер");
+    let m = sub("Tea timer");
     named(tag::TEA_MENU);
     for (i, n) in helper::TEA.iter().enumerate() {
-        item(&m, &format!("{n} минут"), tag::TEA + i as isize);
+        item(&m, &format!("{n} minutes"), tag::TEA + i as isize);
     }
-    item(&m, "Отменить таймер", tag::TEA_OFF);
-    item(&menu, "Табличка…", tag::NOTE);
-    item(&menu, "Убрать табличку", tag::NOTE_OFF);
-    let m = sub("Тихий режим");
+    item(&m, "Cancel timer", tag::TEA_OFF);
+    item(&menu, "Sign…", tag::NOTE);
+    item(&menu, "Remove sign", tag::NOTE_OFF);
+    let m = sub("Quiet mode");
     named(tag::QUIET_MENU);
-    item(&m, "На час", tag::QUIET_HOUR);
-    item(&m, "До вечера (19:00)", tag::QUIET_EVENING);
-    item(&m, "До утра (8:00)", tag::QUIET_MORNING);
-    item(&m, "Выключить", tag::QUIET_OFF);
+    item(&m, "For an hour", tag::QUIET_HOUR);
+    item(&m, "Until evening (19:00)", tag::QUIET_EVENING);
+    item(&m, "Until morning (8:00)", tag::QUIET_MORNING);
+    item(&m, "Turn off", tag::QUIET_OFF);
     line(&m);
-    item(&m, "Сам, пока включён микрофон", tag::AUTO_QUIET);
-    let m = sub("Активность");
+    item(&m, "Automatically while the microphone is on", tag::AUTO_QUIET);
+    let m = sub("Activity");
     for (i, p) in crate::pet::Pep::ALL.iter().enumerate() {
         item(&m, p.label(), tag::PEP + i as isize);
     }
     line(&menu);
-    let m = sub("Костюм");
-    item(&m, "Переодевается сам", tag::AUTO);
+    let m = sub("Costume");
+    item(&m, "Changes outfits on its own", tag::AUTO);
     line(&m);
     for (i, c) in Costume::ALL.iter().enumerate() {
         item(&m, c.label(), tag::COSTUME + i as isize);
     }
-    let m = sub("Аксессуар");
+    let m = sub("Accessory");
     for (i, a) in Accessory::ALL.iter().enumerate() {
         item(&m, a.label(), tag::ACCESSORY + i as isize);
     }
-    let m = sub("Размер");
-    for (n, l) in [(2, "Маленький"), (3, "Средний"), (4, "Большой"), (6, "Огромный")] {
+    let m = sub("Size");
+    for (n, l) in [(2, "Small"), (3, "Medium"), (4, "Large"), (6, "Huge")] {
         item(&m, l, tag::SIZE + n);
     }
-    let m = sub("Характер");
+    let m = sub("Character");
     for i in 0..character::LINES as isize {
         item(&m, "", tag::TRAIT + i);
     }
     line(&m);
     item(&m, "", tag::DAYS);
     line(&m);
-    // Сброс только вторым, подтверждающим выбором.
+    // Reset only takes effect after a second, confirming choice.
     let again = NSMenuItem::new(mtm);
-    again.setTitle(ns_string!("Начать характер заново"));
+    again.setTitle(ns_string!("Start character over"));
     let sure = NSMenu::new(mtm);
-    item(&sure, "Нет, оставить", tag::KEEP);
-    item(&sure, "Да, забыть всё", tag::FORGET);
+    item(&sure, "No, keep it", tag::KEEP);
+    item(&sure, "Yes, forget everything", tag::FORGET);
     again.setSubmenu(Some(&sure));
     m.addItem(&again);
-    let m = sub("Гости");
-    // Доступность пунктов задаём сами.
+    let m = sub("Guests");
+    // We set item availability ourselves.
     m.setAutoenablesItems(false);
     if let Some(i) = menu.itemArray().lastObject() {
         i.setTag(tag::GUESTS_MENU);
         items.borrow_mut().push(i);
     }
     item(&m, "", tag::GUESTS_INFO);
-    item(&m, "Сходить в гости", tag::VISIT);
-    item(&m, "Позвать домой", tag::RECALL);
-    item(&m, "Проводить гостя", tag::SEE_OFF);
+    item(&m, "Go visiting", tag::VISIT);
+    item(&m, "Call home", tag::RECALL);
+    item(&m, "See the guest off", tag::SEE_OFF);
     line(&m);
-    item(&m, "Пускать гостей из локальной сети", tag::GUESTS);
+    item(&m, "Allow guests from the local network", tag::GUESTS);
     line(&menu);
-    item(&menu, "Звуки", tag::SOUNDS);
-    item(&menu, "Напоминать об отдыхе", tag::REMIND);
-    item(&menu, "Запускать при входе", tag::LOGIN);
-    item(&menu, "Разрешить двигать окна", tag::SURF);
-    item(&menu, "Спрятать", tag::HIDE);
+    item(&menu, "Sounds", tag::SOUNDS);
+    item(&menu, "Remind me to take breaks", tag::REMIND);
+    item(&menu, "Launch at login", tag::LOGIN);
+    item(&menu, "Allow moving windows", tag::SURF);
+    item(&menu, "Hide", tag::HIDE);
     line(&menu);
-    item(&menu, "Выйти", tag::QUIT);
+    item(&menu, "Quit", tag::QUIT);
     (menu, items.into_inner())
 }
 
@@ -557,21 +557,21 @@ impl App {
         let title = |s: &str| i.setTitle(&NSString::from_str(s));
         match t {
             tag::GUESTS_MENU => title(match status {
-                Status::Away => "Питомец в гостях",
-                Status::Hosting => "У питомца гость",
-                _ => "Гости",
+                Status::Away => "Pet is away visiting",
+                Status::Hosting => "Pet has a guest",
+                _ => "Guests",
             }),
             tag::GUESTS_INFO => {
                 i.setEnabled(false);
                 title(&match status {
-                    _ if !on => "Гости выключены".into(),
-                    _ if !online => "Сеть недоступна".into(),
-                    Status::Away => "Питомец в гостях".into(),
-                    Status::Hosting => "У питомца гость".into(),
-                    Status::Asking => "Стучится к соседу…".into(),
-                    Status::Leaving => "Собирается в гости…".into(),
-                    Status::Home if peers == 0 => "Рядом никого не видно".into(),
-                    Status::Home => format!("Готовы принять: {peers}"),
+                    _ if !on => "Guests are off".into(),
+                    _ if !online => "Network unavailable".into(),
+                    Status::Away => "Pet is away visiting".into(),
+                    Status::Hosting => "Pet has a guest".into(),
+                    Status::Asking => "Knocking on a neighbour's door…".into(),
+                    Status::Leaving => "Getting ready to visit…".into(),
+                    Status::Home if peers == 0 => "No one nearby".into(),
+                    Status::Home => format!("Ready to host: {peers}"),
                 });
             }
             tag::VISIT => i.setEnabled(online && peers > 0 && status == Status::Home),
@@ -581,7 +581,7 @@ impl App {
         }
     }
 
-    /// Меню и бодрствование — вслед за визитом.
+    /// The menu and staying awake follow the visit.
     fn guests_changed(&mut self) {
         let info = self.guests.info();
         if info == self.guest_info {
@@ -596,11 +596,11 @@ impl App {
             }
         } else if self.awake.is_none() {
             let how = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep;
-            self.awake = Some(process.beginActivityWithOptions_reason(how, ns_string!("Питомец в гостях")));
+            self.awake = Some(process.beginActivityWithOptions_reason(how, ns_string!("Pet is away visiting")));
         }
     }
 
-    /// Строки о характере: без действия, поэтому серые; лишние спрятаны.
+    /// Character lines: no action, hence grey; unused ones are hidden.
     fn refresh_character(&self) {
         let lines = self.pet.character.lines();
         for i in &self.items {
@@ -619,7 +619,7 @@ impl App {
         let (cx, cy) = self.world.cursor;
         match t {
             tag::QUIT => {
-                // Попрощаться: гость и хозяин узнают сразу, а не по таймауту.
+                // Say goodbye: guest and host learn at once, not by timeout.
                 self.guests.enable(false, self.last, &mut self.pet);
                 self.surf = None;
                 self.pet.character.save();
@@ -699,7 +699,7 @@ impl App {
         self.refresh_menu();
     }
 
-    /// Выбор вручную выключает самостоятельные переодевания.
+    /// Choosing by hand turns off automatic outfit changes.
     fn dress(&mut self, c: Costume, a: Accessory) {
         self.cfg.auto = false;
         self.pet.auto_costume = false;
@@ -722,7 +722,7 @@ impl App {
                 let dir = config::dir().join("costumes");
                 match skins::prepare(&dir) {
                     Ok(()) => skins_menu::open(&dir),
-                    Err(e) => eprintln!("не удалось создать папку костюмов: {e}"),
+                    Err(e) => eprintln!("could not create the costumes folder: {e}"),
                 }
                 self.load_skins();
             }
@@ -735,11 +735,11 @@ impl App {
         }
     }
 
-    /// Перечитывает папку костюмов и обновляет меню. Файлы читаются только здесь.
+    /// Rereads the costumes folder and updates the menu. Files are read only here.
     fn load_skins(&mut self) {
         self.skins = Library::load(&config::dir().join("costumes"));
         self.pet.skins = self.skins.skins.clone();
-        // Имя в настройках остаётся: починенный файл наденется снова.
+        // The name stays in the settings: once fixed, the file is worn again.
         let worn = match &self.pet.skin {
             _ if !self.cfg.auto => self.cfg.skin.clone(),
             Some(s) => s.stem.clone(),
@@ -749,7 +749,7 @@ impl App {
         if self.pet.skin.is_some() {
             self.pet.costume = Costume::None;
         }
-        // Раздел живёт в том же подменю, что и «Переодевается сам».
+        // The section lives in the same submenu as "Changes outfits on its own".
         let menu = self.items.iter().find(|i| i.tag() == tag::AUTO).and_then(|i| unsafe { i.menu() });
         if let Some(m) = menu {
             self.items.retain(|i| !(skins_menu::FIRST..skins_menu::END).contains(&i.tag()));
@@ -757,7 +757,7 @@ impl App {
         }
     }
 
-    /// Пауза до следующего кадра: 60 к/с в движении, меньше — когда питомец на месте.
+    /// Pause before the next frame: 60 fps in motion, fewer when the pet stays put.
     fn pace(&mut self) -> f64 {
         let (cx, cy) = self.world.cursor;
         let p = &self.pet;
@@ -772,7 +772,7 @@ impl App {
         } else if matches!(p.act, Act::Sleep | Act::Home) {
             1.0 / 8.0
         } else {
-            // Позы меняются 12 раз в секунду, чаще рисовать незачем.
+            // Poses change 12 times a second, so drawing more often is pointless.
             1.0 / 15.0
         };
         self.calm = pause > 0.02;
@@ -783,7 +783,7 @@ impl App {
         let now = self.start.elapsed().as_secs_f64();
         self.frame += 1;
         let inputs = INPUT.take();
-        // В покое кадры редкие, поэтому и шаг времени длиннее.
+        // At rest frames are rare, so the time step is longer too.
         let dt = (now - self.last).clamp(0.0, if self.calm { 0.1 } else { 0.05 });
         let second = now.floor() != self.last.floor();
         self.last = now;
@@ -796,7 +796,7 @@ impl App {
             self.yard.settle(&mut self.world, self.cfg.scale);
             if apps != self.poll.apps {
                 self.pet.app_event(self.poll.apps > apps);
-                // Самый первый опрос — не запуск программы.
+                // The very first poll is not an app launch.
                 if apps != 0 && self.poll.apps > apps {
                     self.pet.character.app_opened();
                 }
@@ -835,7 +835,7 @@ impl App {
             if self.hidden {
                 self.yard.hide();
             } else {
-                // Хозяин в гостях, а домик и цветок на месте.
+                // The owner is away visiting, but the house and flower stay in place.
                 if now - self.polled >= 1.0 {
                     self.polled = now;
                     self.poll.windows(&mut self.world);
@@ -851,7 +851,7 @@ impl App {
         }
         self.drag(dt);
 
-        // Окна опрашиваем чаще, только пока их, вероятно, двигают вместе с питомцем.
+        // Poll windows more often only while they are probably being moved with the pet on top.
         let riding = matches!(self.pet.support, Some(Support::Window(_)));
         let moving = self.surf.is_some() || (riding && buttons & 1 == 1);
         let every = if moving { 0.0 } else if self.calm { 0.24 } else { 0.1 };
@@ -873,7 +873,7 @@ impl App {
                         self.surf = self.world.window(id).and_then(|w| Surf::start(&w));
                     }
                     match &mut self.surf {
-                        // Пользователь взялся за мышь — не мешаем.
+                        // The user has grabbed the mouse, so stay out of the way.
                         Some(_) if buttons != 0 => self.pet.dur = 0.0,
                         Some(s) => s.offset(dx),
                         None => self.pet.dur = 0.0,
@@ -944,7 +944,7 @@ impl App {
         let holding = |w: Who| self.held.is_some_and(|h| h.0 == w);
         let (hold_pet, hold_ball) = (holding(Who::Pet), holding(Who::Ball));
         self.body.set_solid(hold_pet || self.pet.hit(cx, cy));
-        // Физика — 60 к/с, картинка — 30.
+        // Physics runs at 60 fps, drawing at 30.
         if self.calm || self.frame % 2 == 0 || self.body.shown.is_empty() {
             art::draw(&mut self.body.canvas, &self.pet, &self.world);
             self.body.present();
@@ -968,7 +968,7 @@ impl App {
         self.render_guest();
     }
 
-    /// Окно гостя живёт, только пока он у нас; мышь оно не ловит.
+    /// The guest window exists only while the guest is here; it never catches the mouse.
     fn render_guest(&mut self) {
         let Some(g) = &self.guests.guest else {
             self.guest = None;
@@ -993,7 +993,7 @@ impl App {
     }
 }
 
-/// Не даём запустить двух питомцев сразу.
+/// Do not let two pets run at once.
 fn single_instance() -> Option<std::fs::File> {
     use std::os::fd::AsRawFd;
     std::fs::create_dir_all(config::dir()).ok()?;
@@ -1003,10 +1003,10 @@ fn single_instance() -> Option<std::fs::File> {
 
 pub fn run() {
     let Some(_lock) = single_instance() else {
-        eprintln!("Питомец уже гуляет по рабочему столу.");
+        eprintln!("The pet is already walking around the desktop.");
         return;
     };
-    let mtm = MainThreadMarker::new().expect("нужен главный поток");
+    let mtm = MainThreadMarker::new().expect("must run on the main thread");
     let ns = NSApplication::sharedApplication(mtm);
     ns.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     ns.finishLaunching();
@@ -1017,7 +1017,7 @@ pub fn run() {
                 a.tick();
                 let pause = a.pace();
                 if a.calm {
-                    // Сдвигаем следующий запуск, чтобы не будить процессор зря.
+                    // Push the next firing back so the CPU is not woken for nothing.
                     let next = NSDate::dateWithTimeIntervalSinceNow(pause);
                     unsafe { t.as_ref() }.setFireDate(&next);
                 }
@@ -1025,7 +1025,7 @@ pub fn run() {
         })
     });
     let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(1.0 / 60.0, true, &block) };
-    // Общие режимы: питомец не замирает, пока открыто меню.
+    // Common modes: the pet does not freeze while a menu is open.
     unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
     ns.run();
 }

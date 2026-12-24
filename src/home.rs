@@ -1,4 +1,4 @@
-//! Долгие следы питомца: домик, цветок и коллекция. Время приходит параметром (секунды Unix).
+//! The pet's lasting marks: house, flower and collection. Time is passed in (unix seconds).
 
 use crate::finds;
 use crate::world::World;
@@ -6,17 +6,17 @@ use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 
 const HOUR: i64 = 3600;
-/// Сколько раз надо постучать молотком до новоселья.
+/// How many hammering sessions it takes until the housewarming.
 pub const SESSIONS: u32 = 11;
 pub const HOUSE_DONE: u8 = 6;
 const BUILD_GAP: i64 = 40 * 60;
-/// Возраст, с которого начинается каждая стадия цветка.
+/// The age at which each flower stage begins.
 const STAGES: [i64; 5] = [12 * HOUR, 30 * HOUR, 54 * HOUR, 84 * HOUR, 120 * HOUR];
 const THIRSTY: i64 = 8 * HOUR;
 const WILTING: i64 = 24 * HOUR;
 const DRY: i64 = 48 * HOUR;
 
-/// Размеры домика в логических пикселях; u отсчитывается от его середины.
+/// House size in logical pixels; u is measured from its middle.
 pub const HOUSE_W: f64 = 46.0;
 pub const DOOR: f64 = -6.0;
 pub const CHIMNEY: (f64, f64) = (9.0, 31.0);
@@ -41,17 +41,17 @@ impl Season {
     }
 }
 
-/// Гирлянда висит весь декабрь и до 8 января.
+/// The garland hangs all December and until January 8.
 pub fn festive(month: u32, day: u32) -> bool {
     month == 12 || month == 1 && day <= 8
 }
 
-/// Что появляется у готового домика и сколько разных находок для этого нужно.
-pub const PORCH: [(&str, usize); 4] = [("фонарь", 2), ("скамейка", 5), ("почтовый ящик", 8), ("улитка", 10)];
-/// Ширина фонаря, скамейки и ящика вместе с уже стоящими.
+/// What appears at the finished house and how many different finds it takes.
+pub const PORCH: [(&str, usize); 4] = [("lantern", 2), ("bench", 5), ("mailbox", 8), ("snail", 10)];
+/// Width of the lantern, bench and mailbox, each including the ones before it.
 const PORCH_W: [f64; 3] = [10.0, 34.0, 46.0];
 
-/// Что питомец успел сделать.
+/// What the pet has managed to do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Built,
@@ -62,9 +62,9 @@ pub enum Event {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct FlowerLook {
-    /// 0 — семечко в горшке, 5 — пышный цветок.
+    /// 0: a seed in a pot, 5: a lush flower.
     pub stage: u8,
-    /// 0 — бодрый, 2 — совсем поник.
+    /// 0: perky, 2: fully drooping.
     pub droop: u8,
     pub kind: u8,
 }
@@ -73,36 +73,36 @@ pub struct FlowerLook {
 pub struct House {
     pub x: f64,
     pub y: f64,
-    /// Стоит в левом углу: рисуется зеркально.
+    /// Stands in the left corner: drawn mirrored.
     pub left: bool,
 }
 
 impl House {
-    /// Точка домика на экране с учётом отражения.
+    /// A point of the house on screen, allowing for mirroring.
     pub fn at(&self, u: f64, scale: f64) -> f64 {
         self.x + if self.left { -u } else { u } * scale
     }
 }
 
-/// Снимок хозяйства для питомца и отрисовки.
+/// A snapshot of the household for the pet and for drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Nest {
-    /// Место под домик; `None` — негде.
+    /// The spot for the house; `None` means nowhere.
     pub house: Option<House>,
     pub stage: u8,
     pub build: bool,
-    /// Место горшка на верхней кромке Dock.
+    /// The pot's spot on the top edge of the Dock.
     pub flower: Option<(f64, f64)>,
-    /// `None` — ещё не посажен.
+    /// `None` means not planted yet.
     pub look: Option<FlowerLook>,
     pub water: bool,
-    /// Сколько мебели стоит у домика.
+    /// How much furniture stands by the house.
     pub porch: u8,
-    /// Улитка заслужена.
+    /// The snail has been earned.
     pub has_snail: bool,
-    /// Где она сейчас.
+    /// Where it is right now.
     pub snail: Option<f64>,
-    /// Самые редкие находки у домика.
+    /// The rarest finds by the house.
     pub decor: [Option<usize>; 3],
 }
 
@@ -118,7 +118,7 @@ pub struct Home {
     sessions: u32,
     built: i64,
     planted: Option<i64>,
-    /// Возраст цветка на момент последнего полива.
+    /// The flower's age at the last watering.
     grown: i64,
     watered: i64,
     found: Vec<u32>,
@@ -130,8 +130,8 @@ impl Home {
             Ok(b) => Home { path: Some(path), ..Home::parse(&String::from_utf8_lossy(&b)) },
             Err(e) if e.kind() == ErrorKind::NotFound => Home { path: Some(path), ..Home::parse("") },
             Err(e) => {
-                // Файл есть, но не читается: не затираем его пустым.
-                eprintln!("не удалось прочитать хозяйство: {e}");
+                // The file exists but cannot be read: do not overwrite it with an empty one.
+                eprintln!("could not read the household: {e}");
                 Home::parse("")
             }
         }
@@ -177,7 +177,7 @@ impl Home {
         s
     }
 
-    /// Записать, если что-то изменилось: во временный файл и переименовать.
+    /// Write if something changed: to a temporary file, then rename.
     pub fn save(&mut self) {
         let Some(path) = self.path.as_ref().filter(|_| self.dirty) else { return };
         let tmp = path.with_extension("tmp");
@@ -192,11 +192,11 @@ impl Home {
         };
         match write() {
             Ok(()) => self.dirty = false,
-            Err(e) => eprintln!("не удалось сохранить хозяйство: {e}"),
+            Err(e) => eprintln!("could not save the household: {e}"),
         }
     }
 
-    /// Часы перевели назад: отметки из будущего считаем сегодняшними.
+    /// The clock was set back: treat marks from the future as today's.
     pub fn sync(&mut self, now: i64) {
         for t in [&mut self.built, &mut self.watered] {
             if *t > now + 60 {
@@ -235,7 +235,7 @@ impl Home {
         now.saturating_sub(self.watered).max(0)
     }
 
-    /// Без воды цветок перестаёт расти, но не погибает.
+    /// Without water the flower stops growing but does not die.
     fn age(&self, now: i64) -> i64 {
         self.grown + self.dry(now).min(WILTING)
     }
@@ -268,7 +268,7 @@ impl Home {
         let house = house_spot(w, scale);
         let done = house.is_some() && self.sessions >= SESSIONS;
         let n = self.distinct();
-        // Мебель не должна заезжать за Dock.
+        // Furniture must not slide under the Dock.
         let room = house.map(|h| {
             let s = w.nearest_screen(h.x, h.y - 1.0);
             let edge = match w.dock {
@@ -293,7 +293,7 @@ impl Home {
     }
 }
 
-/// Угол главного экрана рядом с Dock: правый, если влезает, иначе левый.
+/// A corner of the main screen next to the Dock: the right one if it fits, otherwise the left.
 fn house_spot(w: &World, scale: f64) -> Option<House> {
     let s = *w.screens.first()?;
     let need = HOUSE_W * scale;
@@ -355,7 +355,7 @@ mod tests {
         let w = world(200.0, 1000.0);
         h.apply(Event::Built, T0);
         h.apply(Event::Built, T0 + 5);
-        assert_eq!(h.sessions, 1, "две смены подряд не считаются");
+        assert_eq!(h.sessions, 1, "two shifts in a row do not count");
         let mut last = 1;
         for i in 1..40 {
             h.apply(Event::Built, T0 + i * BUILD_GAP);
@@ -372,7 +372,7 @@ mod tests {
         let mut h = Home::parse("");
         assert_eq!(h.look(T0), None);
         h.apply(Event::Watered, T0);
-        assert_eq!(h.look(T0), None, "поливать ещё нечего");
+        assert_eq!(h.look(T0), None, "nothing to water yet");
         h.apply(Event::Planted, T0);
         assert_eq!(h.look(T0).unwrap().stage, 0);
         let mut now = T0;
@@ -382,7 +382,7 @@ mod tests {
             h.apply(Event::Watered, now);
         }
         assert_eq!(h.look(now).unwrap(), FlowerLook { stage: 3, droop: 0, kind: (T0 % 4) as u8 });
-        // Месяц без воды: поник, рост встал, но всё поправимо.
+        // A month without water: drooping, growth stopped, but all can be mended.
         now += 720 * HOUR;
         let l = h.look(now).unwrap();
         assert_eq!((l.stage, l.droop), (4, 2));
@@ -398,7 +398,7 @@ mod tests {
         let mut h = Home::parse("");
         h.apply(Event::Planted, T0);
         h.apply(Event::Built, T0);
-        // Далёкое будущее и обратно.
+        // The distant future and back.
         let far = T0 + 90_000 * HOUR;
         h.apply(Event::Watered, far);
         h.apply(Event::Built, far);
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn garbage_is_ignored() {
-        let h = Home::parse("sessions=99\nbuilt=-5\nчушь\n=\nplanted=abc\nfind.fish=3\nfind.nope=4\nfind.crab=-1\ngrown=9999999999999999999999");
+        let h = Home::parse("sessions=99\nbuilt=-5\ngarbage\n=\nplanted=abc\nfind.fish=3\nfind.nope=4\nfind.crab=-1\ngrown=9999999999999999999999");
         assert_eq!((h.sessions, h.built, h.planted, h.grown), (SESSIONS, 0, None, 0));
         assert_eq!((h.count(0), h.distinct()), (3, 1));
         let h = Home::parse(&format!("planted={0}\nwatered={0}\ngrown={0}", i64::MAX));
@@ -439,7 +439,7 @@ mod tests {
         let path = dir.join("sub/home.txt");
         let mut h = Home::load(path.clone());
         h.save();
-        assert!(!path.exists(), "пустое хозяйство не пишем");
+        assert!(!path.exists(), "an empty household is not written");
         for e in [Event::Planted, Event::Built, Event::Found(2), Event::Found(2), Event::Found(5)] {
             h.apply(e, T0);
         }
@@ -448,8 +448,8 @@ mod tests {
         assert!(!path.with_extension("tmp").exists());
         std::fs::remove_file(&path).unwrap();
         h.save();
-        assert!(!path.exists(), "без изменений не пишем");
-        // Битые байты не мешают прочитать остальное.
+        assert!(!path.exists(), "nothing is written without changes");
+        // Broken bytes do not stop the rest from being read.
         std::fs::write(&path, b"\xff\xfe=1\nfind.fish=2\nses").unwrap();
         assert_eq!(Home::load(path.clone()).count(0), 2);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -468,6 +468,6 @@ mod tests {
         assert_eq!(porch(SESSIONS, 5, 800.0), (2, false));
         assert_eq!(porch(SESSIONS, 20, 800.0), (3, true));
         let tight = porch(SESSIONS, 20, 1222.0);
-        assert_eq!(tight, (1, true), "рядом с Dock помещается только фонарь");
+        assert_eq!(tight, (1, true), "only the lantern fits next to the Dock");
     }
 }

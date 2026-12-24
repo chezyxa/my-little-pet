@@ -1,4 +1,4 @@
-//! Хозяйство: стройка, цветок, сон в домике и находки.
+//! Household: building, flower, sleeping in the house, and finds.
 
 use super::*;
 use crate::finds;
@@ -6,14 +6,14 @@ use crate::home::{CHIMNEY, DOOR, Event};
 
 #[derive(Default)]
 pub struct Chore {
-    /// Находка на крючке или в лапах.
+    /// The find on the hook or in the paws.
     pub catch: usize,
     errand: Option<Errand>,
-    /// До какого времени не браться за дела после неудачи.
+    /// Until when to avoid chores after a failure.
     pub(super) rest: f64,
 }
 
-/// Дело, до места которого идут в несколько переходов.
+/// A chore whose place takes several legs to reach.
 #[derive(Clone, Copy)]
 struct Errand {
     act: Act,
@@ -22,14 +22,14 @@ struct Errand {
 }
 
 impl Pet {
-    /// Опора и точка, где делается дело.
+    /// The support and point where the chore is done.
     fn workplace(&self, act: Act, w: &World) -> Option<(Support, f64)> {
         let (on, x) = match act {
             Act::Build => (Support::Floor, w.nest.house?.at(-34.0, self.scale)),
             Act::Home => (Support::Floor, w.nest.house?.at(DOOR, self.scale)),
             _ => (Support::Dock, w.nest.flower?.0 + 21.0 * self.scale),
         };
-        // Тесно — встаём у самого края участка.
+        // Too tight: stand at the very edge of the segment.
         let near = if on == Support::Floor { w.nest.house?.x } else { w.nest.flower?.0 };
         let s = w.segs.iter().find(|s| s.on == on && near >= s.x0 && near <= s.x1 && s.x1 - s.x0 > 30.0)?;
         Some((on, x.clamp(s.x0 + 10.0, s.x1 - 10.0)))
@@ -40,7 +40,7 @@ impl Pet {
         self.run_errand(w)
     }
 
-    /// Следующий переход к месту дела; `false` — идти некуда.
+    /// The next leg towards the chore; `false` means there is nowhere to go.
     pub(super) fn run_errand(&mut self, w: &World) -> bool {
         let Some(mut e) = self.chore.errand.take() else { return false };
         e.steps += 1;
@@ -72,7 +72,7 @@ impl Pet {
             let edge = if x < self.x { here.x0 + 12.0 } else { here.x1 - 12.0 };
             self.go(edge, false, Next::HopOff);
         } else {
-            // С пола на пол дорога идёт через Dock.
+            // The way from floor to floor leads over the Dock.
             let via = if here.on == Support::Floor { w.segs.iter().copied().find(|s| s.on == Support::Dock) } else { Some(there) };
             let Some(via) = via.filter(|s| s.x1 - s.x0 > 50.0 && (s.y - here.y).abs() < 200.0) else { return false };
             let from = if via.x0 > here.x1 - 1.0 { here.x1 - 24.0 } else { here.x0 + 24.0 };
@@ -86,12 +86,12 @@ impl Pet {
         true
     }
 
-    /// Пойти спать в домик, если он достроен.
+    /// Go to sleep in the house if it is finished.
     pub(super) fn go_home(&mut self, w: &World) -> bool {
         w.nest.ready() && self.clock >= self.chore.rest && self.rng.chance(0.75) && self.start_errand(Act::Home, w)
     }
 
-    /// Иногда вспоминает, что надо строить, сажать или поливать.
+    /// Sometimes remembers to build, plant or water.
     pub(super) fn chores(&mut self, w: &World) -> bool {
         let n = &w.nest;
         let act = if n.flower.is_some() && n.look.is_none() {
@@ -106,7 +106,7 @@ impl Pet {
         self.clock >= self.chore.rest && self.rng.chance(0.15) && self.start_errand(act, w)
     }
 
-    /// Повернуться к тому, чем занят.
+    /// Turn towards what it is working on.
     pub(super) fn face_chore(&mut self, act: Act, w: &World) {
         let to = match act {
             Act::Build => w.nest.house.map(|h| h.x),
@@ -118,7 +118,7 @@ impl Pet {
         }
     }
 
-    /// Домик на месте? Dock мог вырасти и вытеснить его.
+    /// Is the house in place? The Dock may have grown and pushed it out.
     pub(super) fn at_house(&self, w: &World) -> bool {
         self.workplace(self.act, w).is_some_and(|(_, x)| (x - self.x).abs() < 6.0)
     }
@@ -134,14 +134,14 @@ impl Pet {
         self.set(Act::Hop, 1.2);
     }
 
-    /// Находка добыта: записать и похвастаться.
+    /// A find was obtained: record it and show off.
     pub(super) fn show_find(&mut self) {
         self.effects.push(Effect::Home(Event::Found(self.chore.catch)));
         self.puff(Kind::Star, 6, 70.0);
         self.set(Act::Show, 2.6);
     }
 
-    /// В Корзине полезное попадается не каждый раз.
+    /// Something useful does not turn up in the Trash every time.
     pub(super) fn dig_up(&mut self) {
         if self.rng.chance(0.3) {
             self.chore.catch = finds::roll(&mut self.rng, true);
@@ -205,7 +205,7 @@ mod tests {
         p
     }
 
-    /// Откуда бы ни шёл, до домика и цветка добирается.
+    /// Wherever it starts, it reaches the house and the flower.
     #[test]
     fn reaches_work_from_anywhere() {
         let mut w = desktop();
@@ -218,15 +218,15 @@ mod tests {
         ] {
             for act in [Act::Home, Act::Build, Act::Water, Act::Plant] {
                 let mut p = idle_at(x, y, on);
-                assert!(p.start_errand(act, &w), "{act:?} из {on:?}");
+                assert!(p.start_errand(act, &w), "{act:?} from {on:?}");
                 let ok = (0..60 * 90).any(|_| {
                     p.update(&w, 1.0 / 60.0);
                     p.act == act
                 });
-                assert!(ok, "{act:?} из {on:?}: застрял в {:?} x={}", p.act, p.x);
+                assert!(ok, "{act:?} from {on:?}: stuck in {:?} x={}", p.act, p.x);
                 let to = if matches!(act, Act::Home | Act::Build) { w.nest.house.unwrap().x } else { w.nest.flower.unwrap().0 };
                 assert!((p.x - to).abs() < 110.0);
-                assert!(act == Act::Home || (to - p.x) * p.facing > 0.0, "{act:?} спиной к делу");
+                assert!(act == Act::Home || (to - p.x) * p.facing > 0.0, "{act:?} with its back to the work");
             }
         }
     }
@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(p.act, Act::Idle);
     }
 
-    /// Что висело на леске, то и попало в коллекцию.
+    /// Whatever hung on the line is what goes into the collection.
     #[test]
     fn catch_on_the_line_is_the_one_collected() {
         let w = desktop();
@@ -282,7 +282,7 @@ mod tests {
         assert!(kinds.len() > 6);
     }
 
-    /// Несколько недель жизни: дом достроен, цветок вырос, коллекция пополняется.
+    /// A few weeks of life: the house is finished, the flower has grown, the collection fills up.
     #[test]
     fn weeks_of_life_leave_traces() {
         let mut w = desktop();
@@ -290,7 +290,7 @@ mod tests {
         let mut p = Pet::new(800.0, 200.0, 3.0, 4242);
         let mut slept = false;
         for i in 0..30 * 60 * 90 {
-            // Секунда игры — пять минут снаружи.
+            // One second of play is five minutes outside.
             let now = T0 + i / 30 * 300;
             if i % 30 == 0 {
                 w.hour = (i / 30 / 12 % 24) as u32;
@@ -304,7 +304,7 @@ mod tests {
                 }
             }
         }
-        assert!(w.nest.ready(), "дом: {}", w.nest.stage);
+        assert!(w.nest.ready(), "house: {}", w.nest.stage);
         assert!(slept && w.nest.look.unwrap().stage >= 4, "{:?}", w.nest.look);
         assert!(home.distinct() >= 3);
     }

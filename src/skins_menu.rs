@@ -1,4 +1,4 @@
-//! Раздел «костюмы из файлов» в конце меню «Костюм»; перестраивается без перезапуска.
+//! The "costumes from files" section at the end of the Costume menu; rebuilt without a restart.
 
 use crate::skins::Library;
 use objc2::rc::Retained;
@@ -8,18 +8,18 @@ use objc2_app_kit::{NSMenu, NSMenuItem, NSWorkspace};
 use objc2_foundation::{NSString, NSURL, ns_string};
 use std::path::Path;
 
-/// Теги 600–899 принадлежат этому разделу.
+/// Tags 600–899 belong to this section.
 pub const FIRST: isize = 600;
 pub const FOLDER: isize = 600;
 pub const RELOAD: isize = 601;
-/// Разделители и строки с ошибками: только чтобы найти их при перестройке.
+/// Separators and error lines: only so they can be found when rebuilding.
 const DECOR: isize = 619;
 pub const SKIN: isize = 620;
 pub const END: isize = 900;
 
 const MAX_ERRORS: usize = 6;
 
-/// Убирает старый раздел и строит новый; возвращает пункты, которые можно выбрать.
+/// Removes the old section and builds a new one; returns the items that can be chosen.
 pub fn rebuild(mtm: MainThreadMarker, menu: &NSMenu, target: &AnyObject, lib: &Library) -> Vec<Retained<NSMenuItem>> {
     for i in menu.itemArray() {
         if (FIRST..END).contains(&i.tag()) {
@@ -55,26 +55,26 @@ pub fn rebuild(mtm: MainThreadMarker, menu: &NSMenu, target: &AnyObject, lib: &L
     };
     line();
     for (s, tag) in lib.skins.iter().zip(SKIN..END) {
-        let tip = if s.author.is_empty() { format!("{}.txt", s.stem) } else { format!("{}.txt, автор: {}", s.stem, s.author) };
+        let tip = if s.author.is_empty() { format!("{}.txt", s.stem) } else { format!("{}.txt, by {}", s.stem, s.author) };
         item(&s.name, tag, &tip);
     }
     for e in lib.errors.iter().take(MAX_ERRORS) {
         item(&format!("⚠ {e}"), DECOR, "");
     }
     if lib.errors.len() > MAX_ERRORS {
-        item(&format!("⚠ и ещё ошибок: {}", lib.errors.len() - MAX_ERRORS), DECOR, "");
+        item(&format!("⚠ and more errors: {}", lib.errors.len() - MAX_ERRORS), DECOR, "");
     }
     if !lib.skins.is_empty() || !lib.errors.is_empty() {
         line();
     }
-    item("Открыть папку костюмов", FOLDER, "");
-    item("Обновить костюмы", RELOAD, "");
+    item("Open costumes folder", FOLDER, "");
+    item("Reload costumes", RELOAD, "");
     out
 }
 
 pub fn open(dir: &Path) {
     let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&dir.to_string_lossy()), true);
     if !NSWorkspace::sharedWorkspace().openURL(&url) {
-        eprintln!("не удалось открыть папку {}", dir.display());
+        eprintln!("could not open the folder {}", dir.display());
     }
 }

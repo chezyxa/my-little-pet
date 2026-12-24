@@ -1,4 +1,4 @@
-//! Инструменты автора костюма: `--check` и `--preview`. Работают без окон.
+//! Costume author tools: `--check` and `--preview`. They work without windows.
 
 use crate::art;
 use crate::pet::{Accessory, Act, Costume, Pet};
@@ -17,19 +17,19 @@ pub fn run(args: &[String]) -> Result<()> {
             let guide = |f: &&String| Path::new(f).file_name().is_some_and(|n| skins::is_guide(&n.to_string_lossy()));
             for f in files.iter().filter(|f| !guide(f)) {
                 match open(f) {
-                    Ok(s) => println!("{f}: всё хорошо, костюм «{}»", s.name),
+                    Ok(s) => println!("{f}: all good, costume \"{}\"", s.name),
                     Err(e) => {
                         eprintln!("{e}");
                         broken += 1;
                     }
                 }
             }
-            if broken > 0 { Err(Error::other(format!("файлов с ошибками: {broken}"))) } else { Ok(()) }
+            if broken > 0 { Err(Error::other(format!("files with errors: {broken}"))) } else { Ok(()) }
         }
         (Some("--preview"), [file, out]) if out.to_lowercase().ends_with(".bmp") => {
             preview(open(file).map_err(Error::other)?, out)
         }
-        _ => Err(Error::other("нужно: my-little-pet --check костюм.txt  или  my-little-pet --preview костюм.txt картинка.bmp")),
+        _ => Err(Error::other("usage: my-little-pet --check costume.txt  or  my-little-pet --preview costume.txt picture.bmp")),
     }
 }
 
@@ -40,10 +40,10 @@ fn open(file: &str) -> std::result::Result<Skin, String> {
     skins::read(path, true).and_then(|b| Skin::parse(&stem, &b)).map_err(|e| e.show(&name))
 }
 
-/// Позы на тёмном (сверху) и светлом (снизу) фоне, втрое крупнее.
+/// Poses on a dark (top) and light (bottom) background, three times larger.
 fn preview(skin: Skin, out: &str) -> Result<()> {
     use Act::*;
-    // Поза, время, взгляд влево, сидит на краю.
+    // Pose, time, looking left, sitting on an edge.
     let cells = [
         (Idle, 0.0, false, false),
         (Idle, 1.0, true, false),

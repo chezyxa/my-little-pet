@@ -1,4 +1,4 @@
-//! Мозг и физика питомца. Модуль не знает о macOS: на вход мир, на выход состояние и эффекты.
+//! The pet's brain and physics. This module knows nothing about macOS: world in, state and effects out.
 
 use crate::places::{self, Place};
 use crate::character::{Character, Whim};
@@ -64,56 +64,56 @@ macro_rules! choices {
 }
 
 choices!(Costume {
-    None = "Без костюма",
-    Santa = "Санта",
-    Wizard = "Волшебник",
-    Pirate = "Пират",
-    Cowboy = "Ковбой",
-    Chef = "Повар",
-    Ninja = "Ниндзя",
-    Astronaut = "Космонавт",
-    Detective = "Детектив",
-    King = "Король",
-    Hero = "Супергерой",
-    Party = "Вечеринка",
-    Viking = "Викинг",
-    Bunny = "Зайчик",
-    Pumpkin = "Тыква",
+    None = "No costume",
+    Santa = "Santa",
+    Wizard = "Wizard",
+    Pirate = "Pirate",
+    Cowboy = "Cowboy",
+    Chef = "Chef",
+    Ninja = "Ninja",
+    Astronaut = "Astronaut",
+    Detective = "Detective",
+    King = "King",
+    Hero = "Superhero",
+    Party = "Party",
+    Viking = "Viking",
+    Bunny = "Bunny",
+    Pumpkin = "Pumpkin",
 });
 
 choices!(Accessory {
-    None = "Без аксессуара",
-    Sunglasses = "Тёмные очки",
-    Glasses = "Круглые очки",
-    Scarf = "Шарф",
-    Bowtie = "Бабочка",
-    Flower = "Цветок",
-    Headphones = "Наушники",
-    Mustache = "Усы",
+    None = "No accessory",
+    Sunglasses = "Sunglasses",
+    Glasses = "Round glasses",
+    Scarf = "Scarf",
+    Bowtie = "Bow tie",
+    Flower = "Flower",
+    Headphones = "Headphones",
+    Mustache = "Moustache",
 });
 
 choices!(
-    /// Трюки, которые можно запустить из меню.
+    /// Tricks that can be started from the menu.
     Trick {
-        Dance = "Танец",
-        Flip = "Сальто",
-        Guitar = "Гитара",
-        Laptop = "Ноутбук",
-        Coffee = "Кофе",
-        Book = "Книга",
-        Skate = "Скейтборд",
-        Fish = "Рыбалка",
-        Broom = "Уборка",
-        Barbell = "Штанга",
-        Juggle = "Жонглирование",
-        Bubbles = "Мыльные пузыри",
-        Snowman = "Снеговик",
-        Gift = "Подарок",
-        Place = "Сценка по программе",
-        Balloon = "Воздушный шар",
-        Climb = "Залезть на окно",
-        Surf = "Сёрфинг на окне",
-        Sleep = "Спать",
+        Dance = "Dance",
+        Flip = "Somersault",
+        Guitar = "Guitar",
+        Laptop = "Laptop",
+        Coffee = "Coffee",
+        Book = "Book",
+        Skate = "Skateboard",
+        Fish = "Fishing",
+        Broom = "Sweeping",
+        Barbell = "Barbell",
+        Juggle = "Juggling",
+        Bubbles = "Soap bubbles",
+        Snowman = "Snowman",
+        Gift = "Gift",
+        Place = "App scene",
+        Balloon = "Balloon",
+        Climb = "Climb a window",
+        Surf = "Surf a window",
+        Sleep = "Sleep",
     }
 );
 
@@ -139,7 +139,7 @@ pub enum Act {
     Charge,
     Magnify,
     Trash,
-    /// Сценка по программе под ногами.
+    /// The scene for the app underfoot.
     Place(Place),
     Surf,
     Kick,
@@ -160,24 +160,24 @@ pub enum Act {
     Build,
     Plant,
     Water,
-    /// Хвастается находкой.
+    /// Shows off a find.
     Show,
-    /// Спит в домике.
+    /// Sleeps in the house.
     Home,
-    /// Кипятит чайник.
+    /// Boils the kettle.
     Brew,
-    /// Принёс готовый чай.
+    /// Brought the finished tea.
     Serve,
     Unbox,
     Grumble,
-    /// Гладит улитку.
+    /// Pats the snail.
     Pat,
-    /// Зевает и разминается.
+    /// Yawns and stretches.
     Stretch,
 }
 
 impl Act {
-    /// Питомец стоит на поверхности и едет вместе с ней.
+    /// The pet stands on a surface and rides along with it.
     pub fn grounded(self) -> bool {
         !matches!(
             self,
@@ -186,7 +186,7 @@ impl Act {
     }
 }
 
-/// Что делать, когда дойдёт до цели.
+/// What to do on reaching the target.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Next {
     Decide,
@@ -213,7 +213,7 @@ pub enum Kind {
     Bang,
     Leaf(u8),
     Petal,
-    /// Ворчание.
+    /// Grumbling.
     Scribble,
 }
 
@@ -229,10 +229,10 @@ pub struct Particle {
 }
 
 pub enum Effect {
-    /// Сдвинуть окно по горизонтали относительно исходного места.
+    /// Shift a window horizontally relative to its original place.
     SurfOffset(u32, f64),
     SurfEnd,
-    /// Сделано что-то долгое: запомнить.
+    /// Something long-lasting was done: remember it.
     Home(crate::home::Event),
 }
 
@@ -263,9 +263,9 @@ pub struct Pet {
     pub blink: f64,
     pub support: Option<Support>,
     pub costume: Costume,
-    /// Костюм из файла; пока он надет, `costume` — None.
+    /// Costume from a file; while it is worn, `costume` is None.
     pub skin: Option<Rc<Skin>>,
-    /// Из чего выбирать, переодеваясь самому.
+    /// What to choose from when changing on its own.
     pub skins: Vec<Rc<Skin>>,
     pub accessory: Accessory,
     pub auto_costume: bool,
@@ -275,7 +275,7 @@ pub struct Pet {
     pub rng: Rng,
     pub energy: f64,
     pub look: (f64, f64),
-    /// Сидит на краю окна или Dock, ноги можно свесить.
+    /// Sits on the edge of a window or the Dock, so the legs can hang.
     pub on_edge: bool,
     pub wobble: f64,
     pub character: Character,
@@ -293,19 +293,19 @@ pub struct Pet {
     was_charging: Option<bool>,
     was_away: bool,
     was_music: bool,
-    /// Когда в последний раз разыгрывал сценку по программе.
+    /// When it last played an app scene.
     place_at: f64,
     jump_plan: Option<(f64, f64)>,
     pub chore: chores::Chore,
     pub quiet: bool,
     pub pep: Pep,
-    /// Несёт коробку.
+    /// Carrying a box.
     pub cargo: bool,
-    /// Надо подать чай, как только приземлится.
+    /// Tea must be served as soon as it lands.
     tea: bool,
-    /// До какого времени на голове наушники.
+    /// Until when the headphones stay on.
     phones: f64,
-    /// За спиной табличка.
+    /// There is a sign on its back.
     pub sign: bool,
     season_in: f64,
 }
@@ -367,7 +367,7 @@ impl Pet {
         }
     }
 
-    /// Попал ли курсор в тело.
+    /// Whether the cursor hit the body.
     pub fn hit(&self, x: f64, y: f64) -> bool {
         let s = self.scale;
         let (cx, cy) = self.center();
@@ -387,7 +387,7 @@ impl Pet {
         self.climb.1
     }
 
-    /// В начале подъёма питомец запрыгивает на стену снизу.
+    /// At the start of a climb the pet jumps onto the wall from below.
     pub fn leaping(&self) -> bool {
         self.act == Act::Climb && self.vy < -200.0
     }
@@ -429,7 +429,7 @@ impl Pet {
         }
     }
 
-    /// Частица в логических пикселях относительно ступней (с учётом направления).
+    /// A particle in logical pixels relative to the feet (respecting direction).
     fn at(&mut self, kind: Kind, u: f64, v: f64, vx: f64, vy: f64, life: f64) {
         let (x, y) = (self.x + u * self.facing * self.scale, self.y - v * self.scale);
         self.spawn(kind, x, y, vx * self.facing, vy, life);
@@ -465,13 +465,13 @@ impl Pet {
         self.at(Kind::Dust, -4.0, 1.0, -20.0, -15.0, 0.4);
         self.at(Kind::Dust, 4.0, 1.0, 20.0, -15.0, 0.4);
         self.set(Act::Jump, 99.0);
-        // Спрыгивая вниз, не приземляться обратно на своё же окно.
+        // When hopping down, do not land back on our own window.
         self.ignore = self.support.filter(|s| matches!(s, Support::Window(_)) && ty > self.y + 1.0);
         self.support = None;
         self.fall_from = apex;
     }
 
-    // ---- события извне ----
+    // ---- outside events ----
 
     pub fn grab(&mut self) {
         self.character.thrown = false;
@@ -539,7 +539,7 @@ impl Pet {
         self.at(Kind::Bang, 0.0, 22.0, 0.0, -8.0, 0.8);
     }
 
-    /// Отбежать от точки и спрятать глаза, а если некуда — спрятать на месте.
+    /// Run away from a point and hide the eyes, or hide them in place if there is nowhere to go.
     fn shy_away(&mut self, from: f64) {
         self.at(Kind::Bang, 0.0, 22.0, 0.0, -8.0, 0.8);
         self.character.cower = 1.8;
@@ -547,7 +547,7 @@ impl Pet {
         self.facing = if self.x < from { 1.0 } else { -1.0 };
     }
 
-    /// Ответить на движение курсора: робкий прячется, доверчивый бежит навстречу.
+    /// Respond to cursor movement: a shy pet hides, a trusting one runs to meet it.
     fn mind_cursor(&mut self, w: &World, dt: f64) {
         let free = !self.quiet
             && self.character.traits.trust != 0.0
@@ -607,12 +607,12 @@ impl Pet {
         self.skin = Some(s);
     }
 
-    /// Гость не строит чужой домик и не спит в нём.
+    /// A guest does not build someone else's house or sleep in it.
     pub fn no_chores(&mut self) {
         self.chore.rest = f64::INFINITY;
     }
 
-    // Режиссура со стороны: сценки с гостем.
+    // Direction from outside: scenes with a guest.
 
     pub fn perform(&mut self, act: Act, dur: f64) {
         self.set(act, dur);
@@ -635,7 +635,7 @@ impl Pet {
         self.ball = Ball { active: true, x, y, vx, vy: -350.0, ..Default::default() };
     }
 
-    /// Программа приложения запустилась или закрылась.
+    /// An app was launched or closed.
     pub fn app_event(&mut self, launched: bool) {
         if !self.quiet && matches!(self.act, Act::Idle | Act::Sit | Act::Walk) {
             self.set(if launched { Act::Hop } else { Act::Wave }, 1.5);
@@ -693,7 +693,7 @@ impl Pet {
         self.next = Next::Do(Act::Hop, 1.0);
     }
 
-    /// Сценка по программе; декорации шире питомца, поэтому сначала отходит от края.
+    /// App scene; the scenery is wider than the pet, so it first steps away from the edge.
     fn play_place(&mut self, w: &World) {
         let (Some(s), Some(pl)) = (self.seg(w), Place::under(self.support, w)) else {
             return self.startle();
@@ -734,7 +734,7 @@ impl Pet {
                 continue;
             }
             for side in [1.0, -1.0] {
-                // side = 1: питомец слева от окна и карабкается по левой стенке.
+                // side = 1: the pet is left of the window and climbs its left wall.
                 let x = if side > 0.0 { win.rect.x0 } else { win.rect.x1 };
                 let screen = w.nearest_screen(self.x, self.y - 1.0);
                 let corner = w.segs.iter().any(|s| {
@@ -784,7 +784,7 @@ impl Pet {
             self.jump_to(x, y);
             return true;
         }
-        // До Dock или другого участка пола можно дойти.
+        // The Dock or another stretch of floor can be reached on foot.
         let Some(here) = self.seg(w) else { return false };
         let edges: Vec<(f64, (f64, f64, f64))> = w
             .segs
@@ -817,7 +817,7 @@ impl Pet {
         if self.quiet {
             return self.settle_down(seg, w);
         }
-        // Важные причины важнее настроения.
+        // Important reasons outrank mood.
         if w.idle > 180.0 || self.energy < 0.12 {
             if self.go_home(w) {
                 return;
@@ -863,7 +863,7 @@ impl Pet {
         let on_dock = self.support == Some(Support::Dock);
         let is = |c: Costume| if self.costume == c { 1.0 } else { 0.0 };
         let winter = matches!(w.month, 12 | 1 | 2);
-        // Только что игравшему сценку повторять её скучно.
+        // Repeating a scene it has just played is boring.
         let theme = match Place::under(self.support, w) {
             None => 0.0,
             Some(_) if self.clock - self.place_at < 60.0 => 1.0,
@@ -900,7 +900,7 @@ impl Pet {
             (if winter { 0.8 } else { 0.0 }, Play(Trick::Snowman)),
             (0.1 + 2.0 * is(Costume::Santa), Play(Trick::Gift)),
         ];
-        // Характер смещает выбор, но ничего не запрещает.
+        // Character biases the choice but forbids nothing.
         let plans = plans.map(|(k, p)| {
             let bias = match p {
                 Wander | Jump | Climb | Float | HopOff => ch.roaming() * self.pep.roam(),
@@ -912,7 +912,7 @@ impl Pet {
             };
             (k * bias, p)
         });
-        // У края экрана оставляем место, чтобы питомец был виден целиком.
+        // Leave room at the screen edge so the whole pet stays visible.
         let pad = if seg.on == Support::Floor && seg.x1 - seg.x0 > 160.0 { 14.0 * self.scale } else { 12.0 };
         let (l, r) = (seg.x0 + pad, (seg.x1 - pad).max(seg.x0 + pad));
         match self.rng.weighted(&plans).unwrap_or(Stand) {
@@ -990,11 +990,11 @@ impl Pet {
         };
         let c = match holiday {
             Some(h) if self.costume != h && self.rng.chance(0.6) => h,
-            // Без костюма — тоже наряд, но из автоматических его исключаем.
+            // No costume is an outfit too, but we exclude it from the automatic ones.
             _ => self.rng.pick(&Costume::ALL[1..]),
         };
         let a = if self.rng.chance(0.5) { self.rng.pick(Accessory::ALL) } else { Accessory::None };
-        // Костюмы из файлов — наравне со встроенными, но не чаще половины случаев.
+        // Costumes from files are on a par with built-in ones, but at most half the time.
         let n = self.skins.len() as f64;
         if n > 0.0 && holiday != Some(c) && self.rng.chance((n / (n + Costume::ALL.len() as f64 - 1.0)).min(0.5)) {
             let s = self.skins[(self.rng.f() * n) as usize % self.skins.len()].clone();
@@ -1003,7 +1003,7 @@ impl Pet {
         self.wear(c, a);
     }
 
-    // ---- кадр ----
+    // ---- frame ----
 
     pub fn update(&mut self, w: &World, dt: f64) {
         self.t += dt;
@@ -1072,7 +1072,7 @@ impl Pet {
             let k = (self.clock * 0.5).sin();
             (k * 2.0, 0.0)
         };
-        // Поглаживание: курсор водят по телу, не нажимая.
+        // Petting: the cursor moves over the body without a button pressed.
         let (mx, my) = w.cursor;
         if self.hit(mx, my) {
             self.stroke += (mx - self.last_cursor.0).hypot(my - self.last_cursor.1).min(40.0);
@@ -1090,7 +1090,7 @@ impl Pet {
 
     fn react(&mut self, w: &World) {
         if self.quiet {
-            // Событий не замечаем, а сон длим, пока не отпустят.
+            // Ignore events and keep sleeping until released.
             self.was_charging = Some(w.charging);
             (self.was_away, self.was_music) = (w.idle > 180.0, w.music);
             if matches!(self.act, Act::Sleep | Act::Home) {
@@ -1111,7 +1111,7 @@ impl Pet {
             self.set(Act::Dance, 7.0);
         }
         self.was_music = w.music;
-        // Мяч рядом: бросить спокойные дела.
+        // The ball is near: drop calm activities.
         if self.ball.active && self.ball.bored < 0.2 && matches!(self.act, Act::Idle | Act::Sit) && self.t > 0.6 {
             self.dur = self.t;
         }
@@ -1121,7 +1121,7 @@ impl Pet {
     }
 
     fn follow(&mut self, w: &World) -> Option<Seg> {
-        // Едем вместе с окном, если его двигают.
+        // Ride along with the window if it is being moved.
         if let Some(Support::Window(id)) = self.support {
             if let Some(win) = w.window(id) {
                 let now = (win.rect.x0, win.rect.y0);
@@ -1146,7 +1146,7 @@ impl Pet {
 
     fn ground(&mut self, w: &World, dt: f64) {
         let Some(seg) = self.follow(w) else {
-            // Опора исчезла: окно закрыли, свернули или накрыли другим.
+            // The support vanished: the window was closed, minimised or covered by another.
             self.at(Kind::Bang, 0.0, 22.0, 0.0, -8.0, 0.8);
             self.vx = 0.0;
             self.vy = 0.0;
@@ -1258,7 +1258,7 @@ impl Pet {
             self.vy = 0.0;
             return self.fall(None);
         };
-        // Прыжок к стене: плавно, но дальше держимся за неё точно.
+        // Jump to the wall: smooth at first, then hold on to it exactly.
         let wall = if side > 0.0 { win.rect.x0 } else { win.rect.x1 };
         let reach = if self.t < 0.3 { 420.0 * dt } else { f64::INFINITY };
         self.x += (wall - self.x).clamp(-reach, reach);
@@ -1279,7 +1279,7 @@ impl Pet {
 
     fn floating(&mut self, w: &World, dt: f64) {
         if self.costume == Costume::Wizard {
-            // Волшебник не летает, а исчезает в звёздах.
+            // The wizard does not fly but vanishes into stars.
             if self.t < 0.02 {
                 self.puff(Kind::Star, 12, 90.0);
             }
@@ -1360,7 +1360,7 @@ impl Pet {
             }
         }
         if hit.is_none() && self.y >= s.y1 {
-            // Ниже пола не бывает; внутри Dock выталкиваем на него.
+            // Never below the floor; inside the Dock, push it up on top.
             hit = w
                 .segs
                 .iter()
@@ -1527,7 +1527,7 @@ impl Pet {
                 self.at(Kind::Star, r * 10.0, 20.0, r * 10.0, -6.0, 0.6);
                 0.3
             }
-            // Компьютеру тяжело — питомцу жарко.
+            // The computer is working hard, so the pet is hot.
             Act::Idle | Act::Walk if w.load > 1.2 => {
                 self.at(Kind::Sweat, r * 9.0, 16.0, r * 26.0, -22.0, 0.6);
                 0.8
@@ -1536,7 +1536,7 @@ impl Pet {
         };
     }
 
-    /// Что сейчас на голове или шее: наушники хозяина важнее наряда.
+    /// What is on the head or neck now: the owner's headphones outrank the outfit.
     pub fn worn(&self) -> Accessory {
         if self.clock < self.phones { Accessory::Headphones } else { self.accessory }
     }
@@ -1570,7 +1570,7 @@ mod tests {
         w
     }
 
-    /// Долгая жизнь при разных случайностях: не застревает, не улетает и пробует всё.
+    /// A long life with random events: never gets stuck, never flies away and tries everything.
     #[test]
     fn long_life_stays_on_screen_and_is_varied() {
         let mut seen = HashSet::new();
@@ -1578,11 +1578,11 @@ mod tests {
             let mut w = desktop();
             let mut p = Pet::new(800.0, 200.0, 3.0, seed * 7919);
             let mut airborne = 0.0;
-            // Чётным достаётся готовый домик; секунда игры — пять минут снаружи.
+            // Even seeds get a finished house; one second of play is five minutes outside.
             let mut home = crate::home::Home::parse(if seed % 2 == 0 { "sessions=11" } else { "" });
             for i in 0..60 * 60 * 15 {
                 let t = i as f64 / 60.0;
-                // Окна двигают, закрывают и открывают; пользователь водит мышью и кидает мяч.
+                // Windows move, close and open; the user moves the mouse and throws the ball.
                 if i % 1800 == 0 {
                     w = desktop();
                     if i % 3600 == 0 {
@@ -1624,12 +1624,12 @@ mod tests {
                     assert!(p.y > -80.0 && p.y < 1138.0, "seed {seed} t {t} {:?} y={}", p.act, p.y);
                 }
                 airborne = if p.support.is_none() { airborne + 1.0 / 60.0 } else { 0.0 };
-                assert!(airborne < 140.0, "seed {seed}: завис в {:?}", p.act);
+                assert!(airborne < 140.0, "seed {seed}: stuck in {:?}", p.act);
                 assert!(!p.ball.active || (p.ball.y < 1120.0 && p.ball.x > -30.0 && p.ball.x < 1760.0));
             }
         }
         for a in ["Walk", "Run", "Jump", "Climb", "Balloon", "Umbrella", "Fish", "Surf", "Trash", "Skate", "Kick", "Sleep", "Sit", "Build", "Plant", "Water", "Show", "Home"] {
-            assert!(seen.contains(a), "ни разу не случилось: {a}; было {seen:?}");
+            assert!(seen.contains(a), "never happened: {a}; seen {seen:?}");
         }
     }
 
@@ -1650,7 +1650,7 @@ mod tests {
                 return;
             }
         }
-        panic!("не залез: {:?} {} {}", p.act, p.x, p.y);
+        panic!("did not climb: {:?} {} {}", p.act, p.x, p.y);
     }
 
     #[test]
@@ -1668,7 +1668,7 @@ mod tests {
                 }
             }
             assert_eq!(p.act, Act::Land);
-            assert!((p.x - x).abs() < 25.0 && (p.y - y).abs() < 1.0, "{} {} вместо {x} {y}", p.x, p.y);
+            assert!((p.x - x).abs() < 25.0 && (p.y - y).abs() < 1.0, "{} {} instead of {x} {y}", p.x, p.y);
         }
     }
 
@@ -1727,7 +1727,7 @@ mod tests {
                 p.update(&w, 1.0 / 60.0);
                 p.effects.clear();
                 if let Act::Place(pl) = p.act {
-                    // На полу активной программы нет, значит, сценка только на окне.
+                    // There is no active app on the floor, so the scene is only on the window.
                     assert_eq!(pl, Place::Mine);
                     assert!(matches!(p.support, Some(Support::Window(_))));
                     share += 1.0 / 60.0;
@@ -1736,8 +1736,8 @@ mod tests {
                 was = p.act;
             }
         }
-        assert!(scenes >= 10, "сценок всего {scenes}");
-        assert!(share < 20.0 * 120.0 * 0.5, "слишком долго: {share}");
+        assert!(scenes >= 10, "only {scenes} scenes");
+        assert!(share < 20.0 * 120.0 * 0.5, "too long: {share}");
     }
 
     #[test]
@@ -1752,7 +1752,7 @@ mod tests {
         for _ in 0..60 * 30 {
             p.update(&w, 1.0 / 60.0);
             if p.act == Act::Place(Place::Camp) {
-                // Стоит на месте: главный цикл может снизить частоту кадров.
+                // Stays put: the main loop can lower the frame rate.
                 assert_eq!(*at.get_or_insert(p.x), p.x);
             } else if at.is_some() {
                 break;

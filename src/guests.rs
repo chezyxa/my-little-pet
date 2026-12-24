@@ -1,23 +1,23 @@
-//! Договорённость о визите между двумя питомцами: чистый автомат без сети, часов и macOS.
-//! Главное правило: из любого состояния есть путь домой по таймауту, даже если сосед молчит.
+//! Visit agreement between two pets: a pure state machine without network, clock or macOS.
+//! Main rule: every state has a timeout path home, even if the neighbour is silent.
 
 use crate::net::{Msg, Net, Outfit, What};
 use crate::pet::{Accessory, Costume};
 use std::net::SocketAddrV4;
 
 const BEACON: f64 = 3.0;
-/// Сосед забыт, если столько не объявлялся.
+/// A neighbour is forgotten after being silent this long.
 const PEER_TTL: f64 = 12.0;
 const MAX_PEERS: usize = 16;
 const ASK_FOR: f64 = 6.0;
-/// Молчание, после которого связь считается потерянной.
+/// Silence after which the connection counts as lost.
 pub const SILENCE: f64 = 10.0;
-/// Сколько можно идти к краю экрана.
+/// How long the walk to the screen edge may take.
 const LEAVE_CAP: f64 = 35.0;
 pub const VISIT: f64 = 130.0;
-/// Сколько хозяин ждёт, пока гость уйдёт со сцены.
+/// How long the host waits for the guest to leave the stage.
 pub const FAREWELL: f64 = 28.0;
-/// Дольше этого питомец не пропадает, что бы ни отвечал хозяин.
+/// The pet never stays away longer than this, whatever the host replies.
 pub const AWAY_CAP: f64 = VISIT + LEAVE_CAP + FAREWELL;
 const RECALL_CAP: f64 = FAREWELL + 4.0;
 
@@ -33,31 +33,31 @@ struct Link {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     Home,
-    /// Свой просится в гости, но ещё дома.
+    /// Our pet is asking to visit but is still at home.
     Asking(Link),
-    /// Приняли; идёт к краю экрана.
+    /// Accepted; walking to the screen edge.
     Leaving(Link),
-    /// В гостях: на своём столе его нет.
+    /// Away visiting: not on its own desktop.
     Away(Link, Option<f64>),
-    /// Обещали принять, гость в пути.
+    /// We promised to host; the guest is on its way.
     Reserved(Link),
-    /// Гость у нас; время — с какого момента он уходит.
+    /// The guest is here; the time is when it started leaving.
     Hosting(Link, Option<f64>),
 }
 
-/// Что должно случиться на экране.
+/// What should happen on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Out {
-    /// Своему: иди к краю экрана, потом вызови `departed`.
+    /// Ours: walk to the screen edge, then call `departed`.
     Leave,
-    /// Своему: никуда не идём.
+    /// Ours: we are not going anywhere.
     Stay,
-    /// Свой вернулся, возможно в новом наряде.
+    /// Ours is back, possibly in a new outfit.
     Return(Outfit),
     GuestCame(Outfit),
-    /// Гостю пора: проводить и вызвать `guest_departed`.
+    /// Time for the guest to go: see it off and call `guest_departed`.
     GuestLeave,
-    /// Гостя убрать немедленно.
+    /// Remove the guest immediately.
     GuestGone,
 }
 
@@ -84,9 +84,9 @@ pub struct Visit {
     sent: f64,
     beacon: f64,
     peers: Vec<Peer>,
-    /// Наряд: свой — пока идём, гостя — пока принимаем.
+    /// Outfit: ours while we travel, the guest's while we host.
     pub outfit: Outfit,
-    /// Прощание повторяется, пока не подтвердят или не надоест.
+    /// The goodbye repeats until it is confirmed or we give up.
     bye: Option<(SocketAddrV4, Msg, u32, f64)>,
     last_a: u64,
     last_peer: Option<SocketAddrV4>,
@@ -94,7 +94,7 @@ pub struct Visit {
     out: Vec<Out>,
 }
 
-/// Случайное число, которое нельзя угадать со стороны.
+/// A random number that cannot be guessed from outside.
 pub fn secret() -> u64 {
     let mut b = [0u8; 8];
     unsafe { libc::arc4random_buf(b.as_mut_ptr().cast(), b.len()) };
@@ -129,7 +129,7 @@ impl Visit {
         }
     }
 
-    /// Свободных соседей рядом.
+    /// Free neighbours nearby.
     pub fn free_peers(&self) -> usize {
         self.peers.iter().filter(|p| p.free).count()
     }
@@ -149,9 +149,9 @@ impl Visit {
         self.last_a = l.a;
     }
 
-    // ---- команды ----
+    // ---- commands ----
 
-    /// Попроситься в гости к кому-нибудь свободному; по возможности не туда же, что в прошлый раз.
+    /// Ask to visit someone free; if possible, not the same one as last time.
     pub fn ask(&mut self, now: f64) -> bool {
         if self.state != State::Home {
             return false;
@@ -165,14 +165,14 @@ impl Visit {
         true
     }
 
-    /// Свой скрылся за краем экрана.
+    /// Our pet has disappeared past the screen edge.
     pub fn departed(&mut self, now: f64) {
         if let State::Leaving(l) = self.state {
             self.enter(State::Away(l, None), now);
         }
     }
 
-    /// Позвать своего домой.
+    /// Call our pet home.
     pub fn recall(&mut self, now: f64) {
         match self.state {
             State::Asking(_) => self.enter(State::Home, now),
@@ -185,7 +185,7 @@ impl Visit {
         }
     }
 
-    /// Проводить гостя.
+    /// See the guest off.
     pub fn see_off(&mut self, now: f64) {
         if let State::Hosting(l, None) = self.state {
             self.state = State::Hosting(l, Some(now));
@@ -193,7 +193,7 @@ impl Visit {
         }
     }
 
-    /// Гость скрылся с экрана.
+    /// The guest has left the screen.
     pub fn guest_departed(&mut self, now: f64) {
         if let State::Hosting(l, _) | State::Reserved(l) = self.state {
             self.farewell(&l, now);
@@ -213,7 +213,7 @@ impl Visit {
         self.out.push(Out::Return(self.outfit));
     }
 
-    /// Прощание перед закрытием сокета: подтверждения ждать некогда.
+    /// Goodbye before closing the socket: no time to wait for confirmation.
     pub fn close(&mut self, now: f64, net: &mut dyn Net) -> Vec<Out> {
         match self.state {
             State::Leaving(l) => self.cancel(&l, now),
@@ -234,9 +234,9 @@ impl Visit {
         std::mem::take(&mut self.out)
     }
 
-    // ---- ход времени ----
+    // ---- passage of time ----
 
-    /// Несколько раз в секунду. `open` — готовы ли сейчас принять гостя.
+    /// Several times a second. `open`: whether we can host a guest right now.
     pub fn poll(&mut self, now: f64, net: &mut dyn Net, open: bool) -> Vec<Out> {
         for (from, m) in net.poll(now) {
             if m.from != self.id {
@@ -262,7 +262,7 @@ impl Visit {
             }
             return;
         }
-        // Дальше — только участник визита, знающий его числа.
+        // From here on, only a participant in the visit who knows its numbers.
         let ours = |l: &Link| l.peer == from && l.id == m.from && l.a == m.a && l.b == m.b;
         match self.state {
             State::Asking(l) if l.peer == from && l.id == m.from && l.a == m.a => match m.what {
@@ -297,7 +297,7 @@ impl Visit {
                 }
                 What::Stay => {
                     l.heard = now;
-                    // Ответ на `Coming` мог задержаться, наряд в нём ещё не наш.
+                    // The reply to `Coming` may have been delayed, and its outfit is not ours yet.
                     if m.outfit != (Costume::None, Accessory::None) {
                         self.outfit = m.outfit;
                     }
@@ -319,7 +319,7 @@ impl Visit {
                     net.send(from, &self.msg(What::Stay, &l));
                 }
                 What::Bye => self.dismiss(now, &l, net),
-                // Гостя уже не ждут на сцене — сразу отпускаем.
+                // The guest is no longer expected on stage, so release it at once.
                 What::Recall => {
                     self.outfit = m.outfit;
                     self.guest_departed(now);
@@ -362,15 +362,15 @@ impl Visit {
 
     fn asked(&mut self, now: f64, from: SocketAddrV4, m: Msg, net: &mut dyn Net, open: bool) {
         if m.a == self.last_a {
-            return; // Опоздавшая копия уже законченного визита.
+            return; // A late copy from a visit that has already ended.
         }
         let accept = match self.state {
             State::Home => open,
-            // Повторный вопрос: ответ потерялся.
+            // A repeated question: the reply was lost.
             State::Reserved(l) if l.peer == from && l.id == m.from && l.a == m.a => {
                 return net.send(from, &self.msg(What::Yes, &l));
             }
-            // Попросились одновременно: в гости идёт тот, чей номер меньше.
+            // Both asked at once: the one with the lower number goes visiting.
             State::Asking(l) if l.peer == from && l.id == m.from => {
                 if self.id < m.from {
                     return;
@@ -385,7 +385,7 @@ impl Visit {
             self.outfit = (Costume::None, Accessory::None);
             self.enter(State::Reserved(l), now);
         }
-        // Ровно один ответ того же размера: усилить чужую атаку этим нельзя.
+        // Exactly one reply of the same size: it cannot amplify someone else's attack.
         net.send(from, &self.msg(if accept { What::Yes } else { What::No }, &l));
     }
 
@@ -437,7 +437,7 @@ impl Visit {
             let what = if free { What::Free } else { What::Busy };
             net.beacon(&Msg { what, from: self.id, a: 0, b: 0, outfit: none });
         }
-        // Говорит всегда гость, хозяин только отвечает: так нельзя заставить слать пакеты третьему.
+        // The guest always speaks and the host only replies, so no one can be made to send packets to a third party.
         let say = match self.state {
             State::Asking(l) => Some((What::Ask, l, 1.0)),
             State::Leaving(l) => Some((What::Coming, l, 2.0)),
@@ -468,7 +468,7 @@ mod tests {
 
     const DT: f64 = 0.25;
 
-    /// Машина с условным питомцем: до края он идёт несколько секунд.
+    /// A machine with a notional pet: it takes a few seconds to walk to the edge.
     struct Mac {
         v: Visit,
         net: Fake,
@@ -506,7 +506,7 @@ mod tests {
                         self.walk = None;
                     }
                     Out::Return(_) => {
-                        assert!(!self.home, "вернулся дважды");
+                        assert!(!self.home, "came back twice");
                         self.home = true;
                     }
                     Out::GuestCame(_) => {
@@ -522,7 +522,7 @@ mod tests {
 
         fn step(&mut self) {
             self.now += DT;
-            // Порядок как в приложении: сперва сеть, потом сцена.
+            // Same order as in the app: network first, then the stage.
             let out = self.v.poll(self.now, &mut self.net, true);
             self.apply(out);
             if self.walk.is_some_and(|t| self.now > t) {
@@ -555,7 +555,7 @@ mod tests {
     fn until(macs: &mut [&mut Mac], cap: f64, done: impl Fn(&[&mut Mac]) -> bool) -> f64 {
         let mut t = 0.0;
         while !done(macs) {
-            assert!(t < cap, "не дождались: {:?}", macs.iter().map(|m| m.v.state).collect::<Vec<_>>());
+            assert!(t < cap, "gave up waiting: {:?}", macs.iter().map(|m| m.v.state).collect::<Vec<_>>());
             run(macs, DT);
             t += DT;
         }
@@ -566,7 +566,7 @@ mod tests {
     fn quiet_visit_brings_back_new_outfit() {
         let h = hub(0.0, 0.0, 0.1, 1);
         let (mut x, mut y) = (Mac::new(&h), Mac::new(&h));
-        assert!(!x.ask(), "соседей ещё не видно");
+        assert!(!x.ask(), "no neighbours visible yet");
         run(&mut [&mut x, &mut y], 4.0);
         assert!(x.ask());
         until(&mut [&mut x, &mut y], 10.0, |m| m[1].guest);
@@ -590,11 +590,11 @@ mod tests {
             run(&mut [&mut x, &mut y], 9.0);
             if who == 0 { x.v.recall(x.now) } else { y.v.see_off(y.now) }
             let t = until(&mut [&mut x, &mut y], 10.0, |m| m[0].calm() && m[1].calm());
-            assert!(t > 4.0, "гость должен успеть уйти: {t}");
+            assert!(t > 4.0, "the guest must have time to leave: {t}");
         }
     }
 
-    /// Один из двоих пропадает в каждый момент визита: второй сам приходит в порядок.
+    /// One of the two vanishes at every moment of the visit: the other recovers by itself.
     #[test]
     fn peer_vanishes_at_every_moment() {
         for victim in 0..2 {
@@ -608,7 +608,7 @@ mod tests {
                 h.borrow_mut().dead.push(gone.net.at);
                 let t = until(&mut [&mut *left], SILENCE + 6.0, |m| m[0].calm());
                 assert!(t <= SILENCE + 6.0);
-                // Пропавшая, но живая машина тоже справляется сама.
+                // The lost but still running machine recovers by itself too.
                 until(&mut [&mut *gone], SILENCE + 6.0, |m| m[0].calm());
             }
         }
@@ -628,7 +628,7 @@ mod tests {
                 shut.apply(out);
                 assert!(shut.home && !shut.guest);
                 h.borrow_mut().dead.push(shut.net.at);
-                // Прощание дошло: ждать таймаута почти всегда не нужно.
+                // The goodbye arrived: waiting for the timeout is almost never needed.
                 until(&mut [&mut *other], SILENCE + 1.0, |m| m[0].calm());
             }
         }
@@ -649,7 +649,7 @@ mod tests {
         }
     }
 
-    /// Потери, повторы, перестановки, случайные команды и обрывы: в конце все дома.
+    /// Losses, repeats, reordering, random commands and disconnects: everyone is home in the end.
     #[test]
     fn chaos_always_ends_at_home() {
         let mut visits = 0;
@@ -677,14 +677,14 @@ mod tests {
                 }
                 assert!(h.borrow().wire.len() < 500);
             }
-            // Сеть отключили совсем — самый плохой конец.
+            // The network is cut off completely: the worst ending.
             h.borrow_mut().loss = 1.0;
             let [a, b, c] = &mut m;
             run(&mut [a, b, c], SILENCE * 2.0 + FAREWELL);
             assert!(m.iter().all(|x| x.calm()), "seed {seed}");
             visits += m.iter().map(|x| x.visits).sum::<u32>();
         }
-        assert!(visits > 400, "визитов слишком мало: {visits}");
+        assert!(visits > 400, "too few visits: {visits}");
     }
 
     #[test]
@@ -702,7 +702,7 @@ mod tests {
             for what in What::ALL {
                 for to in [x.net.at, y.net.at] {
                     for id in [x.v.id, y.v.id] {
-                        // Чужой адрес с верными числами и верный адрес с неверными.
+                        // A foreign address with the right numbers, and the right address with wrong ones.
                         let m = Msg { what: *what, from: id, a: l.a, b: l.b, outfit: (Costume::None, Accessory::None) };
                         z.send(to, &m);
                         let peer = if to == x.net.at { y.net.at } else { x.net.at };
@@ -721,7 +721,7 @@ mod tests {
         }
     }
 
-    /// На каждый чужой пакет — не больше одного ответа, на объявления и мусор — ни одного.
+    /// At most one reply to each foreign packet, and none to announcements and garbage.
     #[test]
     fn never_amplifies() {
         for what in What::ALL {
@@ -737,7 +737,7 @@ mod tests {
             }
             let log = &h.borrow().log;
             let got = log.iter().filter(|p| p.0 == x.net.at && p.1 == z.at && !matches!(p.2.what, What::Free | What::Busy)).count();
-            assert!(got <= sent, "{what:?}: {got} на {sent}");
+            assert!(got <= sent, "{what:?}: {got} for {sent}");
             assert!(*what == What::Ask || got == 0, "{what:?}");
         }
     }

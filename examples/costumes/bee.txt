@@ -1,12 +1,12 @@
-# Пчела: крылышки машут, усики качаются.
-name: Пчела
+# Bee: the wings flap, the antennae sway.
+name: Bee
 author: My little pet
 
 color A = #ffd23e
 color C = #d8f1fb
 color D = #a9d4ea
 
-# Крылья за спиной, два кадра.
+# Wings on the back, two frames.
 [back]
 y: 5
 fps: 6
@@ -25,7 +25,7 @@ CCCDCCDCCCCC..............CCCCCDCCDCCC
 CCDCCDCCCCC................CCCCCDCCDCC
 .DDCCCCCC....................CCCCCCDD.
 
-# Усики.
+# Antennae.
 [head]
 fps: 2
 .AA........AA.
@@ -42,14 +42,14 @@ AAAA......AAAA
 ....Y....Y....
 ....Y....Y....
 
-# Шапочка.
+# Cap.
 [head]
 y: -3
 .AAAAAAAAAAAAAAAA.
 kkkkkkkkkkkkkkkkkk
 AAAAAAAAAAAAAAAAAA
 
-# Полоски.
+# Stripes.
 [body]
 AAAAAAAAAAAAAAAAAA
 kkkkkkkkkkkkkkkkkk

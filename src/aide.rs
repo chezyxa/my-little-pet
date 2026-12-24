@@ -1,25 +1,25 @@
-//! Помощник: тихий режим, чайный таймер и напоминание об отдыхе. Чистая логика, время — unix-секунды.
+//! Helper: quiet mode, tea timer and rest reminder. Pure logic, time is in unix seconds.
 
 use crate::pet::Nudge;
 
-/// Сколько подряд работать, чтобы питомец позвал отдохнуть, и как часто повторять.
+/// How long to work in a row before the pet suggests a break, and how often to repeat.
 const WORK: f64 = 50.0 * 60.0;
 const AGAIN: f64 = 15.0 * 60.0;
-/// Столько без ввода считается отдыхом.
+/// This long without input counts as rest.
 const REST: f64 = 5.0 * 60.0;
-/// Микрофон должен поработать, чтобы это был созвон, и помолчать, чтобы он кончился.
+/// The microphone must run for a while to count as a call, and stay silent for the call to end.
 const CALL_ON: u32 = 3;
 const CALL_OFF: u32 = 20;
-/// Сколько ждать, пока питомец освободится для реакции.
+/// How long to wait for the pet to be free to react.
 const PATIENCE: f64 = 40.0;
 
 #[derive(Default)]
 pub struct Aide {
-    /// Тихо до этого времени; 0 — нет.
+    /// Quiet until this time; 0 means no.
     pub quiet_until: i64,
-    /// Когда чай готов; 0 — таймера нет.
+    /// When the tea is ready; 0 means no timer.
     pub tea_at: i64,
-    /// Чай готов, но питомец его ещё не принёс.
+    /// The tea is ready, but the pet has not brought it yet.
     pub ready: bool,
     pub auto_quiet: bool,
     pub remind: bool,
@@ -32,7 +32,7 @@ pub struct Aide {
     phones: Option<bool>,
 }
 
-/// Что видно в системе раз в секунду.
+/// What the system shows once a second.
 #[derive(Clone, Copy, Default)]
 pub struct Signs {
     pub idle: f64,
@@ -54,7 +54,7 @@ impl Aide {
         self.auto_quiet && self.call
     }
 
-    /// Раз в секунду. `clock` — ровное время программы, `now` — настенное.
+    /// Once a second. `clock` is the steady program time, `now` is wall time.
     pub fn second(&mut self, clock: f64, now: i64, s: Signs) {
         if self.tea_at != 0 && now >= self.tea_at {
             self.tea_at = 0;
@@ -85,7 +85,7 @@ impl Aide {
             }
         }
 
-        // Первый опрос — не событие.
+        // The first poll is not an event.
         if self.phones == Some(false) && s.phones == Some(true) {
             self.add(Nudge::Phones, clock);
         }
@@ -111,20 +111,20 @@ impl Aide {
         }
     }
 
-    /// Отдать первую реакцию, если питомец готов её сыграть.
+    /// Hand over the first reaction if the pet is ready to play it.
     pub fn deliver(&mut self, mut play: impl FnMut(Nudge) -> bool) {
         if self.queue.first().is_some_and(|q| play(q.0)) {
             self.queue.remove(0);
         }
     }
 
-    /// Остаток таймера в минутах, с округлением вверх.
+    /// Minutes left on the timer, rounded up.
     pub fn minutes(&self, now: i64) -> Option<i64> {
         (self.tea_at != 0).then(|| (((self.tea_at - now).max(0) + 59) / 60).max(1))
     }
 }
 
-/// Ближайший момент, когда местное время станет `hour`:00.
+/// The nearest moment when local time becomes `hour`:00.
 pub fn next_hour(now: i64, hour: i32) -> i64 {
     unsafe {
         let mut tm: libc::tm = std::mem::zeroed();
@@ -137,14 +137,14 @@ pub fn next_hour(now: i64, hour: i32) -> i64 {
     }
 }
 
-/// «14:05» по местному времени.
+/// "14:05" in local time.
 pub fn hhmm(t: i64) -> String {
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&(t as libc::time_t), &mut tm) };
     format!("{}:{:02}", tm.tm_hour, tm.tm_min)
 }
 
-/// Текст таблички: одна строка, без управляющих символов, не длиннее 120 знаков.
+/// Sign text: one line, no control characters, at most 120 characters.
 pub fn tidy(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect()
@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(a.minutes(T + 299), Some(1));
         a.second(0.0, T + 299, Signs::default());
         assert!(!a.ready);
-        // Мак проспал полчаса.
+        // The Mac slept for half an hour.
         a.second(1.0, T + 2100, Signs::default());
         assert!(a.ready && a.minutes(T + 2100).is_none());
         a.ready = false;
@@ -222,7 +222,7 @@ mod tests {
             a.second(i as f64, T, Signs::default());
             n += queued(&mut a).len();
         }
-        assert_eq!(n, 3, "на 50-й, 65-й и 80-й минуте");
+        assert_eq!(n, 3, "at minutes 50, 65 and 80");
         a.second(0.0, T, Signs { idle: 400.0, ..Default::default() });
         for i in 0..(49 * 60) {
             a.second(i as f64, T, Signs::default());
@@ -240,10 +240,10 @@ mod tests {
         a.second(2.0, T, s(true, 6));
         assert_eq!(queued(&mut a), [Nudge::Phones, Nudge::Grumble]);
         a.second(3.0, T, s(true, 7));
-        assert!(queued(&mut a).is_empty(), "не ворчит подряд");
+        assert!(queued(&mut a).is_empty(), "does not grumble twice in a row");
         a.second(4.0, T, s(true, 0));
         assert_eq!(queued(&mut a), [Nudge::Clean]);
-        // Неудачный опрос не выглядит событием.
+        // A failed poll does not look like an event.
         a.second(5.0, T, Signs::default());
         a.second(6.0, T, s(true, 0));
         assert!(queued(&mut a).is_empty());
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn sign_text_is_one_short_line() {
-        assert_eq!(tidy("  купить\nхлеб\t и=чай "), "купить хлеб и=чай");
-        assert_eq!(tidy(&"ы".repeat(500)).chars().count(), 120);
+        assert_eq!(tidy("  buy\nbread\t and=tea "), "buy bread and=tea");
+        assert_eq!(tidy(&"é".repeat(500)).chars().count(), 120);
     }
 }

@@ -1,9 +1,9 @@
-//! Тихий режим, непоседливость, чай и реакции на события Мака.
+//! Quiet mode, liveliness, tea and reactions to Mac events.
 
 use super::*;
 use crate::home::Season;
 
-/// Насколько питомец подвижен.
+/// How lively the pet is.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Pep {
     Lazy,
@@ -16,26 +16,26 @@ impl Pep {
     pub const ALL: [Pep; 3] = [Pep::Lazy, Pep::Normal, Pep::Lively];
 
     pub fn label(self) -> &'static str {
-        ["Ленивый", "Обычный", "Непоседа"][self as usize]
+        ["Lazy", "Normal", "Restless"][self as usize]
     }
     pub fn key(self) -> &'static str {
         ["lazy", "normal", "lively"][self as usize]
     }
-    /// Во сколько раз чаще прыгает и гуляет.
+    /// How many times more often it jumps and roams.
     pub(super) fn roam(self) -> f64 {
         [0.35, 1.0, 1.8][self as usize]
     }
-    /// Во сколько раз чаще сидит, стоит и дремлет.
+    /// How many times more often it sits, stands and naps.
     pub(super) fn cosy(self) -> f64 {
         [2.2, 1.0, 0.5][self as usize]
     }
-    /// Во сколько раз длиннее передышки.
+    /// How many times longer the breaks are.
     pub(super) fn rest(self) -> f64 {
         [3.0, 1.0, 0.5][self as usize]
     }
 }
 
-/// Повод отреагировать.
+/// A reason to react.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Nudge {
     Stretch,
@@ -46,7 +46,7 @@ pub enum Nudge {
 }
 
 impl Pet {
-    /// Включить или выключить тихий режим.
+    /// Turn quiet mode on or off.
     pub fn hush(&mut self, on: bool) {
         if on && !self.quiet && self.act.grounded() && !matches!(self.act, Act::Home | Act::Sleep | Act::Serve) {
             self.set(Act::Idle, 0.5);
@@ -54,7 +54,7 @@ impl Pet {
         self.quiet = on;
     }
 
-    /// Тихо: спать в домике, а без него — на месте, но не на чужом окне.
+    /// Quiet: sleep in the house, or without one in place, but not on someone's window.
     pub(super) fn settle_down(&mut self, seg: Seg, w: &World) {
         if w.nest.ready() && self.clock >= self.chore.rest && self.start_errand(Act::Home, w) {
             return;
@@ -67,7 +67,7 @@ impl Pet {
         self.set(Act::Sleep, 60.0);
     }
 
-    /// Отреагировать, если не занят. `false` — пока не до того.
+    /// React if not busy. `false` means not now.
     pub fn nudge(&mut self, n: Nudge, w: &World) -> bool {
         if self.quiet || !matches!(self.act, Act::Idle | Act::Sit | Act::Walk) {
             return false;
@@ -95,25 +95,25 @@ impl Pet {
         true
     }
 
-    /// Поставить чайник.
+    /// Put the kettle on.
     pub fn brew(&mut self) {
         if self.support.is_some() {
             self.set(Act::Brew, 8.0);
         }
     }
 
-    /// Прилететь к курсору с готовым чаем.
+    /// Fly to the cursor with the finished tea.
     pub fn bring_tea(&mut self, x: f64, y: f64) {
         self.call_to(x, y);
         self.tea = true;
     }
 
-    /// Ещё несёт или держит чай.
+    /// Still carrying or holding the tea.
     pub fn serving(&self) -> bool {
         self.tea || self.act == Act::Serve
     }
 
-    /// Подойти к улитке и погладить.
+    /// Walk up to the snail and pat it.
     pub(super) fn visit_snail(&mut self, seg: Seg, w: &World) -> bool {
         let Some(x) = w.nest.snail.filter(|x| seg.on == Support::Floor && *x > seg.x0 && *x < seg.x1) else { return false };
         let side = if self.x < x { -1.0 } else { 1.0 };
@@ -152,7 +152,7 @@ impl Pet {
         }
     }
 
-    /// Что летит в воздухе по сезону.
+    /// What drifts through the air in each season.
     pub(super) fn season_particle(&mut self, w: &World, r: f64) -> f64 {
         let kind = match Season::of(w.month) {
             Season::Winter => Kind::Snow,
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(p.act, Act::Serve);
         p.poke();
         assert!(p.act == Act::Love && !p.serving());
-        // Без внимания чай тоже не держат вечно.
+        // Without attention the tea is not held forever either.
         p.bring_tea(800.0, 300.0);
         run(&mut p, &w, 120.0);
         assert!(!p.serving());
@@ -237,7 +237,7 @@ mod tests {
     fn reactions_wait_for_a_free_moment() {
         let w = desktop(false);
         let mut p = Pet::new(700.0, 100.0, 3.0, 9);
-        assert!(!p.nudge(Nudge::Stretch, &w), "ещё летит на зонтике");
+        assert!(!p.nudge(Nudge::Stretch, &w), "still flying on the umbrella");
         for (n, want) in [
             (Nudge::Stretch, Act::Stretch),
             (Nudge::Phones, Act::Dance),
@@ -278,7 +278,7 @@ mod tests {
             sum
         };
         let [a, b, c] = Pep::ALL.map(path);
-        println!("путь: {a:.0} {b:.0} {c:.0}");
+        println!("distance: {a:.0} {b:.0} {c:.0}");
         assert!(a * 1.3 < b && b * 1.1 < c);
     }
 

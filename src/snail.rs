@@ -1,4 +1,4 @@
-//! Улитка: питомец питомца. Ползает у домика, прячется от курсора и беготни, ночью спит.
+//! The snail: a pet's pet. Crawls by the house, hides from the cursor and from running, sleeps at night.
 
 use crate::pet::{Act, Pet, Rng};
 use crate::world::{Support, World};
@@ -7,7 +7,7 @@ use crate::world::{Support, World};
 pub struct SnailLook {
     pub left: bool,
     pub tucked: bool,
-    /// Фаза ползка.
+    /// Crawl phase.
     pub step: bool,
 }
 
@@ -25,7 +25,7 @@ impl Snail {
         Snail { x: 0.0, dir: -1.0, tuck: 0.0, pause: 0.0, placed: false, rng: Rng::new(seed) }
     }
 
-    /// Прошло `dt` секунд. Возвращает место на экране и вид.
+    /// `dt` seconds have passed. Returns the place on screen and the look.
     pub fn step(&mut self, w: &World, pet: &Pet, scale: f64, dt: f64) -> Option<(f64, f64, SnailLook)> {
         let h = w.nest.house?;
         let s = w.segs.iter().find(|s| s.on == Support::Floor && h.x >= s.x0 && h.x <= s.x1)?;

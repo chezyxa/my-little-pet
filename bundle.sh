@@ -1,5 +1,5 @@
 #!/bin/bash
-# Собирает dist/My little pet.app: релизный бинарник, иконка, Info.plist, локальная подпись.
+# Builds dist/My little pet.app: release binary, icon, Info.plist, local signature.
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
@@ -31,8 +31,8 @@ cat > "$app/Info.plist" <<'P'
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSLocalNetworkUsageDescription</key><string>Чтобы питомец мог ходить в гости к питомцам на соседних компьютерах. Работает, только если включить гостей в меню.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Lets the pet visit pets on nearby computers. Used only if you turn on guests in the menu.</string>
 </dict></plist>
 P
 codesign --force --sign - "dist/My little pet.app"
-echo "Готово: dist/My little pet.app"
+echo "Done: dist/My little pet.app"
