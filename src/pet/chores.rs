@@ -1,0 +1,311 @@
+//! Хозяйство: стройка, цветок, сон в домике и находки.
+
+use super::*;
+use crate::finds;
+use crate::home::{CHIMNEY, DOOR, Event};
+
+#[derive(Default)]
+pub struct Chore {
+    /// Находка на крючке или в лапах.
+    pub catch: usize,
+    errand: Option<Errand>,
+    /// До какого времени не браться за дела после неудачи.
+    pub(super) rest: f64,
+}
+
+/// Дело, до места которого идут в несколько переходов.
+#[derive(Clone, Copy)]
+struct Errand {
+    act: Act,
+    until: f64,
+    steps: u32,
+}
+
+impl Pet {
+    /// Опора и точка, где делается дело.
+    fn workplace(&self, act: Act, w: &World) -> Option<(Support, f64)> {
+        let (on, x) = match act {
+            Act::Build => (Support::Floor, w.nest.house?.at(-34.0, self.scale)),
+            Act::Home => (Support::Floor, w.nest.house?.at(DOOR, self.scale)),
+            _ => (Support::Dock, w.nest.flower?.0 + 21.0 * self.scale),
+        };
+        // Тесно — встаём у самого края участка.
+        let near = if on == Support::Floor { w.nest.house?.x } else { w.nest.flower?.0 };
+        let s = w.segs.iter().find(|s| s.on == on && near >= s.x0 && near <= s.x1 && s.x1 - s.x0 > 30.0)?;
+        Some((on, x.clamp(s.x0 + 10.0, s.x1 - 10.0)))
+    }
+
+    pub(super) fn start_errand(&mut self, act: Act, w: &World) -> bool {
+        self.chore.errand = Some(Errand { act, until: self.clock + 100.0, steps: 0 });
+        self.run_errand(w)
+    }
+
+    /// Следующий переход к месту дела; `false` — идти некуда.
+    pub(super) fn run_errand(&mut self, w: &World) -> bool {
+        let Some(mut e) = self.chore.errand.take() else { return false };
+        e.steps += 1;
+        if e.steps <= 10 && self.clock <= e.until && self.step_errand(e, w) {
+            return true;
+        }
+        self.chore.errand = None;
+        self.chore.rest = self.clock + 240.0;
+        false
+    }
+
+    fn step_errand(&mut self, e: Errand, w: &World) -> bool {
+        let (Some(here), Some((on, x))) = (self.seg(w), self.workplace(e.act, w)) else { return false };
+        let Some(there) = w.segs.iter().copied().find(|s| s.on == on && x >= s.x0 && x <= s.x1) else { return false };
+        if w.nearest_screen(self.x, self.y - 1.0) != w.nearest_screen(x, there.y - 1.0) {
+            return false;
+        }
+        if here.on == on && x >= here.x0 && x <= here.x1 {
+            let d = match e.act {
+                Act::Build => 9.0,
+                Act::Home => self.rng.range(35.0, 70.0),
+                Act::Plant => 4.5,
+                _ => 5.0,
+            };
+            self.go(x, (x - self.x).abs() > 400.0, Next::Do(e.act, d));
+            return true;
+        }
+        if let Support::Window(_) = here.on {
+            let edge = if x < self.x { here.x0 + 12.0 } else { here.x1 - 12.0 };
+            self.go(edge, false, Next::HopOff);
+        } else {
+            // С пола на пол дорога идёт через Dock.
+            let via = if here.on == Support::Floor { w.segs.iter().copied().find(|s| s.on == Support::Dock) } else { Some(there) };
+            let Some(via) = via.filter(|s| s.x1 - s.x0 > 50.0 && (s.y - here.y).abs() < 200.0) else { return false };
+            let from = if via.x0 > here.x1 - 1.0 { here.x1 - 24.0 } else { here.x0 + 24.0 };
+            let to = from.clamp(via.x0 + 25.0, via.x1 - 25.0);
+            if (from - to).abs() > 200.0 {
+                return false;
+            }
+            self.go(from, (from - self.x).abs() > 400.0, Next::JumpTo(to, via.y));
+        }
+        self.chore.errand = Some(e);
+        true
+    }
+
+    /// Пойти спать в домик, если он достроен.
+    pub(super) fn go_home(&mut self, w: &World) -> bool {
+        w.nest.ready() && self.clock >= self.chore.rest && self.rng.chance(0.75) && self.start_errand(Act::Home, w)
+    }
+
+    /// Иногда вспоминает, что надо строить, сажать или поливать.
+    pub(super) fn chores(&mut self, w: &World) -> bool {
+        let n = &w.nest;
+        let act = if n.flower.is_some() && n.look.is_none() {
+            Act::Plant
+        } else if n.flower.is_some() && n.water {
+            Act::Water
+        } else if n.house.is_some() && n.build {
+            Act::Build
+        } else {
+            return false;
+        };
+        self.clock >= self.chore.rest && self.rng.chance(0.15) && self.start_errand(act, w)
+    }
+
+    /// Повернуться к тому, чем занят.
+    pub(super) fn face_chore(&mut self, act: Act, w: &World) {
+        let to = match act {
+            Act::Build => w.nest.house.map(|h| h.x),
+            Act::Plant | Act::Water => w.nest.flower.map(|f| f.0),
+            _ => None,
+        };
+        if let Some(x) = to {
+            self.facing = if x < self.x { -1.0 } else { 1.0 };
+        }
+    }
+
+    /// Домик на месте? Dock мог вырасти и вытеснить его.
+    pub(super) fn at_house(&self, w: &World) -> bool {
+        self.workplace(self.act, w).is_some_and(|(_, x)| (x - self.x).abs() < 6.0)
+    }
+
+    pub(super) fn finish_chore(&mut self) {
+        let e = match self.act {
+            Act::Build => Event::Built,
+            Act::Plant => Event::Planted,
+            _ => Event::Watered,
+        };
+        self.effects.push(Effect::Home(e));
+        self.puff(Kind::Star, 6, 70.0);
+        self.set(Act::Hop, 1.2);
+    }
+
+    /// Находка добыта: записать и похвастаться.
+    pub(super) fn show_find(&mut self) {
+        self.effects.push(Effect::Home(Event::Found(self.chore.catch)));
+        self.puff(Kind::Star, 6, 70.0);
+        self.set(Act::Show, 2.6);
+    }
+
+    /// В Корзине полезное попадается не каждый раз.
+    pub(super) fn dig_up(&mut self) {
+        if self.rng.chance(0.3) {
+            self.chore.catch = finds::roll(&mut self.rng, true);
+            self.show_find();
+        } else {
+            self.set(Act::Idle, 1.0);
+        }
+    }
+
+    pub(super) fn chore_particles(&mut self, w: &World, r: f64) -> f64 {
+        match self.act {
+            Act::Home => {
+                if let Some(h) = w.nest.house.filter(|_| self.t > 1.0) {
+                    let (x, y) = (h.at(CHIMNEY.0, self.scale), h.y - CHIMNEY.1 * self.scale);
+                    self.spawn(Kind::Zzz, x, y, if h.left { 6.0 } else { -6.0 }, -16.0, 2.6);
+                }
+                1.4
+            }
+            Act::Build => {
+                self.at(Kind::Dust, 18.0, 3.0, 20.0 + r * 20.0, -30.0, 0.5);
+                0.5
+            }
+            Act::Water if self.t > 0.7 && self.t < 4.3 => {
+                self.at(Kind::Sweat, 22.0 + r, 9.0, 4.0, 45.0, 0.35);
+                0.14
+            }
+            Act::Show => {
+                self.at(Kind::Star, r * 9.0, 26.0 + r * 4.0, r * 14.0, -8.0, 0.7);
+                0.3
+            }
+            _ => 0.2,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::home::Home;
+    use crate::world::{Dock, Rect, Win};
+
+    const T0: i64 = 1_790_000_000;
+
+    fn desktop() -> World {
+        let mut w = World {
+            screens: vec![Rect::new(0.0, 0.0, 1728.0, 1117.0)],
+            windows: vec![Win { id: 2, pid: 1, rect: Rect::new(200.0, 300.0, 800.0, 700.0) }],
+            dock: Some(Dock { rect: Rect::new(300.0, 1047.0, 1100.0, 70.0), tile: 48.0, magnify: 17.0 }),
+            hour: 12,
+            ..Default::default()
+        };
+        w.rebuild();
+        w
+    }
+
+    fn idle_at(x: f64, y: f64, on: Support) -> Pet {
+        let mut p = Pet::new(x, y, 3.0, 11);
+        p.auto_costume = false;
+        p.support = Some(on);
+        p.set(Act::Idle, 0.1);
+        p
+    }
+
+    /// Откуда бы ни шёл, до домика и цветка добирается.
+    #[test]
+    fn reaches_work_from_anywhere() {
+        let mut w = desktop();
+        w.nest = Home::parse("sessions=11").nest(&w, 3.0, T0);
+        for (x, y, on) in [
+            (600.0, 300.0, Support::Window(2)),
+            (700.0, 1047.0, Support::Dock),
+            (100.0, 1117.0, Support::Floor),
+            (1500.0, 1117.0, Support::Floor),
+        ] {
+            for act in [Act::Home, Act::Build, Act::Water, Act::Plant] {
+                let mut p = idle_at(x, y, on);
+                assert!(p.start_errand(act, &w), "{act:?} из {on:?}");
+                let ok = (0..60 * 90).any(|_| {
+                    p.update(&w, 1.0 / 60.0);
+                    p.act == act
+                });
+                assert!(ok, "{act:?} из {on:?}: застрял в {:?} x={}", p.act, p.x);
+                let to = if matches!(act, Act::Home | Act::Build) { w.nest.house.unwrap().x } else { w.nest.flower.unwrap().0 };
+                assert!((p.x - to).abs() < 110.0);
+                assert!(act == Act::Home || (to - p.x) * p.facing > 0.0, "{act:?} спиной к делу");
+            }
+        }
+    }
+
+    #[test]
+    fn gives_up_when_there_is_nowhere_to_go() {
+        let mut w = desktop();
+        w.dock = None;
+        w.rebuild();
+        w.nest = Home::parse("sessions=11").nest(&w, 3.0, T0);
+        let mut p = idle_at(600.0, 1117.0, Support::Floor);
+        assert!(!p.start_errand(Act::Water, &w));
+        assert!(p.chore.errand.is_none() && !p.chores(&w));
+        w.nest = Default::default();
+        assert!(!p.go_home(&w));
+    }
+
+    #[test]
+    fn sleeps_inside_and_leaves_when_house_vanishes() {
+        let mut w = desktop();
+        w.nest = Home::parse("sessions=11").nest(&w, 3.0, T0);
+        let h = w.nest.house.unwrap();
+        let mut p = idle_at(h.at(DOOR, 3.0), h.y, Support::Floor);
+        p.energy = 0.05;
+        p.set(Act::Home, 40.0);
+        for _ in 0..60 * 10 {
+            p.update(&w, 1.0 / 60.0);
+        }
+        assert_eq!(p.act, Act::Home);
+        assert!(p.energy > 0.15 && p.particles.iter().any(|q| q.kind == Kind::Zzz));
+        w.nest.house = None;
+        p.update(&w, 1.0 / 60.0);
+        assert_eq!(p.act, Act::Idle);
+    }
+
+    /// Что висело на леске, то и попало в коллекцию.
+    #[test]
+    fn catch_on_the_line_is_the_one_collected() {
+        let w = desktop();
+        let mut kinds = std::collections::HashSet::new();
+        let mut p = idle_at(306.0, 1047.0, Support::Dock);
+        for _ in 0..60 {
+            p.set(Act::Fish, 13.0);
+            let hook = p.chore.catch;
+            kinds.insert(hook);
+            while p.act == Act::Fish {
+                p.update(&w, 1.0 / 60.0);
+            }
+            assert_eq!((p.act, p.chore.catch), (Act::Show, hook));
+            let got: Vec<_> = p.effects.drain(..).filter_map(|e| if let Effect::Home(e) = e { Some(e) } else { None }).collect();
+            assert_eq!(got, [Event::Found(hook)]);
+        }
+        assert!(kinds.len() > 6);
+    }
+
+    /// Несколько недель жизни: дом достроен, цветок вырос, коллекция пополняется.
+    #[test]
+    fn weeks_of_life_leave_traces() {
+        let mut w = desktop();
+        let mut home = Home::parse("");
+        let mut p = Pet::new(800.0, 200.0, 3.0, 4242);
+        let mut slept = false;
+        for i in 0..30 * 60 * 90 {
+            // Секунда игры — пять минут снаружи.
+            let now = T0 + i / 30 * 300;
+            if i % 30 == 0 {
+                w.hour = (i / 30 / 12 % 24) as u32;
+                w.nest = home.nest(&w, 3.0, now);
+            }
+            p.update(&w, 1.0 / 30.0);
+            slept |= p.act == Act::Home;
+            for e in p.effects.drain(..) {
+                if let Effect::Home(e) = e {
+                    home.apply(e, now);
+                }
+            }
+        }
+        assert!(w.nest.ready(), "дом: {}", w.nest.stage);
+        assert!(slept && w.nest.look.unwrap().stage >= 4, "{:?}", w.nest.look);
+        assert!(home.distinct() >= 3);
+    }
+}

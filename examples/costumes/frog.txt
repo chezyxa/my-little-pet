@@ -1,0 +1,60 @@
+# Лягушка: комбинезон с капюшоном, который моргает.
+name: Лягушка
+author: My little pet
+
+color A = #8ed45a
+color B = #5fa83c
+color C = #dff2b0
+
+# Капюшон: верх головы и полоски по бокам лица.
+[head]
+y: -7
+AAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAA
+ABBBBBBBBBBBBBBBBA
+AB..............BA
+AB..............BA
+AB..............BA
+AB..............BA
+
+# Глаза на макушке. Четыре кадра открыты, пятый закрыт.
+[head]
+y: -1
+fps: 3
+.AAAA........AAAA.
+AwwwwA......AwwwwA
+AwkkwA......AwkkwA
+AwkkwA......AwkkwA
+AAAAAA......AAAAAA
+---
+.AAAA........AAAA.
+AwwwwA......AwwwwA
+AwkkwA......AwkkwA
+AwkkwA......AwkkwA
+AAAAAA......AAAAAA
+---
+.AAAA........AAAA.
+AwwwwA......AwwwwA
+AwkkwA......AwkkwA
+AwkkwA......AwkkwA
+AAAAAA......AAAAAA
+---
+.AAAA........AAAA.
+AwwwwA......AwwwwA
+AwkkwA......AwkkwA
+AwkkwA......AwkkwA
+AAAAAA......AAAAAA
+---
+..................
+.AAAA........AAAA.
+AAAAAA......AAAAAA
+ABBBBA......ABBBBA
+AAAAAA......AAAAAA
+
+# Живот.
+[body]
+AABBBBBBBBBBBBBBAA
+AAACCCCCCCCCCCCAAA
+AAACCCCCCCCCCCCAAA
+AAACCCCCCCCCCCCAAA
+BBBBBBBBBBBBBBBBBB

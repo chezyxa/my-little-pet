@@ -1,0 +1,49 @@
+# Суши: рис, ломтик лосося и пара палочек за спиной.
+name: Суши
+author: My little pet
+
+color A = #ff9068
+color B = #ffd2bd
+color C = #e56a48
+color D = #24382f
+color E = #3d5a4b
+
+# Палочки торчат из-за головы.
+[head]
+depth: behind
+x: 1
+y: -4
+nn..................tt
+nnn................ttn
+.nnn..............ttn.
+..nnn............ttn..
+...nnn..........ttn...
+....nnn........ttn....
+.....nnn......ttn.....
+......nnn....ttn......
+.......nnn..ttn.......
+........nnnttn........
+.........nttn.........
+
+# Лосось с полосками и поясок из нори.
+[head]
+y: -2
+....AABAAAADDDDAAABAAA....
+..AAABAAAABDDDDAABAAAABA..
+.AAABAAAABADDDDABAAAABAAA.
+AAABAAAABAADDEDBAAAABAAAAA
+AABAAAABAAADDEDAAAABAAAABA
+.CCCCCCCCCCDDDDCCCCCCCCCC.
+
+# Рис под лососем.
+[head]
+y: -3
+wwswwwwswwwwwswwww
+
+# Рис снизу.
+[body]
+.wwww.wwwww..wwww.
+wwwwwwwwwwwwwwwwww
+wswwwwwswwwwwwswww
+wwwwswwwwwwswwwwww
+wwswwwwwswwwwwwwsw

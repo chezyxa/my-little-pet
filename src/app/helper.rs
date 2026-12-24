@@ -1,0 +1,330 @@
+//! Помощник в приложении: меню тишины и таймера, табличка, звуки, автозапуск.
+
+use super::*;
+use crate::aide::{self, Signs};
+use crate::art::extras;
+use crate::autostart::{self, State};
+use crate::pet::{Nudge, Pep};
+use crate::sound::{Sfx, Sounds};
+
+pub const TEA: [isize; 4] = [5, 15, 25, 45];
+
+pub struct Board {
+    overlay: Overlay,
+    w: f64,
+    h: f64,
+}
+
+#[derive(Default)]
+pub struct Helper {
+    pub sounds: Option<Sounds>,
+    board: Option<Board>,
+    /// Последнее, что написано в строке меню и пунктах.
+    title: String,
+    was: Option<(Act, i64)>,
+    step_at: f64,
+    mic: bool,
+    pub login: Option<State>,
+    _observer: Option<Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>>,
+}
+
+impl Helper {
+    pub fn new() -> Helper {
+        // Браузеры сообщают Dock о конце загрузки; какой это файл, питомец не смотрит.
+        let block = RcBlock::new(|_: NonNull<NSNotification>| push(Input::Download));
+        let center = NSDistributedNotificationCenter::defaultCenter();
+        let observer = unsafe {
+            center.addObserverForName_object_queue_usingBlock(
+                Some(ns_string!("com.apple.DownloadFileFinished")),
+                None,
+                Some(&NSOperationQueue::mainQueue()),
+                &block,
+            )
+        };
+        Helper { login: Some(autostart::state()), _observer: Some(observer), ..Default::default() }
+    }
+}
+
+/// Спросить текст таблички. Вызывается прямо из пункта меню: диалог крутит свой цикл.
+pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
+    let app = NSApplication::sharedApplication(mtm);
+    if app.mainMenu().is_none() {
+        // Без меню «Правка» в поле не работали бы ⌘C, ⌘V и ⌘A.
+        let (bar, root, edit) = (NSMenu::new(mtm), NSMenuItem::new(mtm), NSMenu::new(mtm));
+        for (title, action, key) in [
+            ("Вырезать", sel!(cut:), "x"),
+            ("Скопировать", sel!(copy:), "c"),
+            ("Вставить", sel!(paste:), "v"),
+            ("Выбрать все", sel!(selectAll:), "a"),
+        ] {
+            let i = unsafe {
+                NSMenuItem::initWithTitle_action_keyEquivalent(
+                    NSMenuItem::alloc(mtm),
+                    &NSString::from_str(title),
+                    Some(action),
+                    &NSString::from_str(key),
+                )
+            };
+            edit.addItem(&i);
+        }
+        root.setSubmenu(Some(&edit));
+        bar.addItem(&root);
+        app.setMainMenu(Some(&bar));
+    }
+    let a = NSAlert::new(mtm);
+    a.setMessageText(ns_string!("Что написать на табличке?"));
+    a.setInformativeText(ns_string!("Питомец будет носить её, пока вы не уберёте. Текст хранится только на этом Маке."));
+    a.addButtonWithTitle(ns_string!("Повесить"));
+    a.addButtonWithTitle(ns_string!("Отмена"));
+    let f = NSTextField::initWithFrame(NSTextField::alloc(mtm), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(260.0, 24.0)));
+    f.setStringValue(&NSString::from_str(old));
+    a.setAccessoryView(Some(&f));
+    a.window().setInitialFirstResponder(Some(&f));
+    // Окно поверх питомца, иначе он мог бы закрыть поле собой.
+    a.window().setLevel(26);
+    #[allow(deprecated)]
+    app.activateIgnoringOtherApps(true);
+    (a.runModal() == NSAlertFirstButtonReturn).then(|| aide::tidy(&f.stringValue().to_string()))
+}
+
+fn board(mtm: MainThreadMarker, text: &str, scale: f64) -> Board {
+    let label = NSTextField::wrappingLabelWithString(&NSString::from_str(text), mtm);
+    label.setFont(Some(&NSFont::boldSystemFontOfSize(13.0)));
+    label.setTextColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(0.16, 0.12, 0.1, 1.0)));
+    label.setAlignment(NSTextAlignment::Center);
+    label.setSelectable(false);
+    label.setPreferredMaxLayoutWidth(200.0);
+    let size = label.sizeThatFits(NSSize::new(200.0, 400.0));
+    let (tw, th) = (size.width.ceil().max(24.0), size.height.ceil());
+    let pad = 4.0 * scale;
+    let px = |v: f64| ((v + 2.0 * pad) / scale).ceil() as i32;
+    let mut o = Overlay::new(mtm, Who::Pet, extras::board(px(tw), px(th)));
+    o.win.setLevel(21);
+    o.resize(scale);
+    o.present();
+    let (w, h) = (px(tw) as f64 * scale, px(th) as f64 * scale);
+    label.setFrame(NSRect::new(NSPoint::new((w - tw) / 2.0, (h - th) / 2.0), NSSize::new(tw, th)));
+    o.view.addSubview(&label);
+    Board { overlay: o, w, h }
+}
+
+impl App {
+    fn unix() -> i64 {
+        yard::unix_now()
+    }
+
+    /// Раз в секунду, после опроса системы.
+    pub(super) fn help(&mut self, now: f64) {
+        let unix = Self::unix();
+        // CoreAudio спрашиваем через раз: спешить некуда.
+        if now as i64 % 2 == 0 {
+            self.helper.mic = sys::mic_in_use();
+        }
+        let signs = Signs { idle: self.world.idle, mic: self.helper.mic, phones: sys::headphones(), trash: sys::trash_count() };
+        self.aide.second(now, unix, signs);
+        if (self.cfg.quiet_until, self.cfg.tea_at) != (self.aide.quiet_until, self.aide.tea_at) {
+            (self.cfg.quiet_until, self.cfg.tea_at) = (self.aide.quiet_until, self.aide.tea_at);
+            self.cfg.save();
+        }
+        self.pet.hush(self.aide.quiet(unix));
+        self.offer_tea();
+        self.word_helper();
+        if self.log {
+            println!("{now:7.1} знаки: {signs:?} тихо={}", self.pet.quiet, signs = (signs.mic, signs.phones, signs.trash));
+        }
+    }
+
+    /// Принести чай, как только питомец дома, на виду и не в руках.
+    fn offer_tea(&mut self) {
+        let away = self.guest_info.status != Status::Home;
+        if !self.aide.ready {
+            return;
+        }
+        if self.guests.away() {
+            self.guests.recall(self.last);
+        }
+        let (cx, cy) = self.world.cursor;
+        if self.hidden || away || self.held.is_some() || self.poll.fullscreen_at(cx, cy) {
+            return;
+        }
+        self.aide.ready = false;
+        let s = self.world.nearest_screen(cx, cy);
+        let pad = 20.0 * self.cfg.scale;
+        // Сбоку от курсора, чтобы не закрыть то, что под ним.
+        let side = if cx + 3.0 * pad < s.x1 { 2.0 * pad } else { -2.0 * pad };
+        self.pet.bring_tea((cx + side).clamp(s.x0 + pad, s.x1 - pad), (cy - 40.0).max(s.y0 + 60.0));
+        self.sfx(Sfx::Ding);
+    }
+
+    pub(super) fn react(&mut self) {
+        let (pet, world) = (&mut self.pet, &self.world);
+        self.aide.deliver(|n| pet.nudge(n, world));
+    }
+
+    pub(super) fn downloaded(&mut self) {
+        self.aide.add(Nudge::Parcel, self.last);
+    }
+
+    fn sfx(&self, s: Sfx) {
+        if let Some(all) = self.helper.sounds.as_ref().filter(|_| !self.pet.quiet && !self.helper.mic) {
+            all.play(s);
+        }
+    }
+
+    pub(super) fn tune(&mut self) {
+        self.aide.remind = self.cfg.remind;
+        self.aide.auto_quiet = self.cfg.auto_quiet;
+        self.pet.pep = self.cfg.pep;
+        if self.cfg.sounds != self.helper.sounds.is_some() {
+            self.helper.sounds = if self.cfg.sounds { Sounds::new() } else { None };
+        }
+        self.pet.sign = !self.cfg.note.is_empty();
+        self.helper.board = self.pet.sign.then(|| board(self.mtm, &self.cfg.note, self.cfg.scale));
+        NOTE.set(self.cfg.note.clone());
+    }
+
+    /// Звуки по смене позы и шагам.
+    pub(super) fn listen(&mut self, now: f64) {
+        if self.helper.sounds.is_none() {
+            return;
+        }
+        let beat = match self.pet.act {
+            Act::Walk | Act::Run => (self.pet.phase / 8.0) as i64,
+            Act::Brew if self.pet.t > 3.0 => (self.pet.t * 5.0) as i64,
+            Act::Bubbles => (self.pet.t * 2.5) as i64,
+            _ => 0,
+        };
+        let key = (self.pet.act, beat);
+        let Some(old) = self.helper.was.replace(key).filter(|o| *o != key) else { return };
+        let fresh = old.0 != key.0;
+        let s = match key.0 {
+            Act::Walk | Act::Run if !fresh => Sfx::Step,
+            Act::Brew | Act::Bubbles if !fresh => Sfx::Bubble,
+            Act::Land | Act::Dizzy if fresh => Sfx::Land,
+            Act::Startle | Act::Love | Act::Held if fresh => Sfx::Squeak,
+            _ => return,
+        };
+        if now - self.helper.step_at >= 0.16 {
+            self.helper.step_at = now;
+            self.sfx(s);
+        }
+    }
+
+    /// Доска над головой; шест рисует сам питомец.
+    pub(super) fn render_note(&mut self, visible: bool) {
+        let Some(b) = &mut self.helper.board else { return };
+        let p = &self.pet;
+        let on = visible && extras::sign_up(p);
+        if on {
+            let s = self.world.nearest_screen(p.x, p.y - 1.0);
+            let x = (p.x - b.w / 2.0).clamp(s.x0 + 2.0, (s.x1 - b.w - 2.0).max(s.x0 + 2.0));
+            let y = (p.y - extras::POLE as f64 * self.cfg.scale).max(s.y0 + 30.0 + b.h);
+            b.overlay.place(x, self.poll.primary_h - y);
+        }
+        b.overlay.show(on);
+    }
+
+    /// Слова в меню и рядом со значком: сколько осталось, что включено.
+    pub(super) fn word_helper(&mut self) {
+        let unix = Self::unix();
+        let left = self.aide.minutes(unix);
+        let cup = match left {
+            Some(m) => format!(" {m} мин"),
+            None if self.aide.ready || self.pet.serving() => " Чай готов".into(),
+            None => String::new(),
+        };
+        let quiet = if self.aide.quiet_until > unix {
+            format!("Тихо до {}", aide::hhmm(self.aide.quiet_until))
+        } else if self.aide.on_call() {
+            "Тихо: идёт созвон".into()
+        } else {
+            "Тихий режим".into()
+        };
+        let all = format!("{cup}|{quiet}");
+        if all == self.helper.title {
+            return;
+        }
+        if let Some(b) = self.status.button(self.mtm) {
+            b.setImagePosition(NSCellImagePosition::ImageLeft);
+            b.setTitle(&NSString::from_str(&cup));
+        }
+        self.helper.title = all;
+        for i in &self.items {
+            match i.tag() {
+                tag::TEA_MENU => i.setTitle(&NSString::from_str(&match left {
+                    Some(m) => format!("Чайный таймер: {m} мин"),
+                    None => "Чайный таймер".into(),
+                })),
+                tag::QUIET_MENU => i.setTitle(&NSString::from_str(&quiet)),
+                tag::TEA_OFF => i.setHidden(left.is_none()),
+                tag::QUIET_OFF => i.setHidden(self.aide.quiet_until <= unix),
+                _ => {}
+            }
+        }
+    }
+
+    pub(super) fn helper_item(&self, i: &NSMenuItem, t: isize) -> bool {
+        match t {
+            tag::PEP..tag::PEP_END => Pep::ALL[(t - tag::PEP) as usize] == self.cfg.pep,
+            tag::SOUNDS => self.cfg.sounds,
+            tag::REMIND => self.cfg.remind,
+            tag::AUTO_QUIET => self.cfg.auto_quiet,
+            tag::NOTE_OFF => {
+                i.setHidden(self.cfg.note.is_empty());
+                false
+            }
+            tag::LOGIN => {
+                let s = self.helper.login.unwrap_or(State::Unavailable);
+                i.setHidden(s == State::Unavailable);
+                i.setTitle(&NSString::from_str(if s == State::Waiting {
+                    "Запускать при входе (разрешите в Системных настройках)"
+                } else {
+                    "Запускать при входе"
+                }));
+                matches!(s, State::On | State::Waiting)
+            }
+            _ => false,
+        }
+    }
+
+    /// Команды меню; `false` — не наша.
+    pub(super) fn helper_command(&mut self, t: isize) -> bool {
+        let unix = Self::unix();
+        match t {
+            tag::QUIET_HOUR => self.aide.quiet_until = unix + 3600,
+            tag::QUIET_EVENING => self.aide.quiet_until = aide::next_hour(unix, 19),
+            tag::QUIET_MORNING => self.aide.quiet_until = aide::next_hour(unix, 8),
+            tag::QUIET_OFF => self.aide.quiet_until = 0,
+            tag::AUTO_QUIET => self.cfg.auto_quiet = !self.cfg.auto_quiet,
+            tag::PEP..tag::PEP_END => self.cfg.pep = Pep::ALL[(t - tag::PEP) as usize],
+            tag::TEA..tag::TEA_END => {
+                self.aide.tea_at = unix + TEA[(t - tag::TEA) as usize] as i64 * 60;
+                self.aide.ready = false;
+                if self.guest_info.status == Status::Home {
+                    self.pet.brew();
+                }
+            }
+            tag::TEA_OFF => (self.aide.tea_at, self.aide.ready) = (0, false),
+            tag::SOUNDS => self.cfg.sounds = !self.cfg.sounds,
+            tag::REMIND => self.cfg.remind = !self.cfg.remind,
+            tag::NOTE_OFF => self.cfg.note.clear(),
+            tag::LOGIN => {
+                let on = !matches!(autostart::state(), State::On | State::Waiting);
+                self.helper.login = Some(autostart::set(on));
+            }
+            _ => return false,
+        }
+        (self.cfg.quiet_until, self.cfg.tea_at) = (self.aide.quiet_until, self.aide.tea_at);
+        self.tune();
+        self.pet.hush(self.aide.quiet(unix));
+        self.word_helper();
+        true
+    }
+
+    pub(super) fn set_note(&mut self, text: String) {
+        self.cfg.note = text;
+        self.cfg.save();
+        self.tune();
+        self.refresh_menu();
+    }
+}

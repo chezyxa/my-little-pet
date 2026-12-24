@@ -1,0 +1,39 @@
+mod aide;
+mod app;
+mod art;
+mod autostart;
+mod canvas;
+mod character;
+mod config;
+mod finds;
+mod home;
+mod guests;
+mod net;
+mod pet;
+mod places;
+mod sheet;
+mod skins;
+mod skins_cli;
+mod skins_menu;
+mod snail;
+mod sound;
+mod stage;
+mod sys;
+mod world;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let result = match (args.get(1).map(String::as_str), args.get(2)) {
+        (Some("--sheet"), Some(path)) => sheet::write(path),
+        (Some("--icon"), Some(path)) => sheet::icon(path, pet::Costume::None),
+        (Some("--check" | "--preview"), _) => skins_cli::run(&args),
+        _ => {
+            app::run();
+            Ok(())
+        }
+    };
+    if let Err(e) = result {
+        eprintln!("ошибка: {e}");
+        std::process::exit(1);
+    }
+}
