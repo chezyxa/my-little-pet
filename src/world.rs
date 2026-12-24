@@ -77,7 +77,6 @@ pub struct World {
     pub hour: u32,
     pub month: u32,
     pub day: u32,
-    pub can_move_windows: bool,
     /// House and flower.
     pub nest: crate::home::Nest,
 }

@@ -635,10 +635,7 @@ impl<N: Net> Guests<N> {
         // There is one ball for two, and the host's pet simulates it.
         let ball = pet.ball;
         g.pet.ball = ball;
-        // A guest does not move other people's windows.
-        let can = std::mem::take(&mut w.can_move_windows);
         g.pet.update(w, dt);
-        w.can_move_windows = can;
         g.pet.effects.clear();
         let b = g.pet.ball;
         if g.pet.act == Act::Kick && ball.active && !ball.held && ball.vy.abs() < 60.0 && b.vy < -200.0 {
@@ -673,7 +670,7 @@ mod tests {
                 (vec![screen, side(-1728.0), side(1728.0)], vec![], dock(300.0, 1100.0))
             }
         };
-        let mut w = World { screens, windows, dock, hour: 12, month: 6, day: 1, can_move_windows: true, ..Default::default() };
+        let mut w = World { screens, windows, dock, hour: 12, month: 6, day: 1, ..Default::default() };
         w.rebuild();
         w
     }
@@ -711,7 +708,6 @@ mod tests {
             if !self.g.frame(self.now, DT, &mut self.pet, &mut self.world) {
                 self.pet.update(&self.world, DT);
             }
-            assert!(self.world.can_move_windows);
             self.pet.effects.clear();
             assert!(self.pet.x.is_finite() && self.pet.y.is_finite());
             if let Some(g) = &self.g.guest {

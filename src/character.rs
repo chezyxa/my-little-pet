@@ -172,7 +172,6 @@ pub struct Character {
     seen_at: Option<f64>,
     wins: Vec<(u32, f64, f64)>,
     moving: bool,
-    own_move: bool,
     cursor: Option<(f64, f64)>,
     still: f64,
     cool: f64,
@@ -252,8 +251,8 @@ impl Character {
         self.save();
     }
 
-    /// Once a second. `now` is monotonic seconds; `own_move` means the pet itself is moving the window.
-    pub fn observe(&mut self, now: f64, w: &World, own_move: bool) {
+    /// Once a second. `now` is monotonic seconds.
+    pub fn observe(&mut self, now: f64, w: &World) {
         let gap = now - self.seen_at.replace(now).unwrap_or(now);
         let dt = gap.clamp(0.0, MAX_STEP);
         let date = (w.month * 100 + w.day) as f64;
@@ -284,7 +283,7 @@ impl Character {
         if self.traits.trust < 0.0 {
             self.traits.trust = (self.traits.trust + 0.02 * h).min(0.0);
         }
-        self.watch_windows(w, own_move);
+        self.watch_windows(w);
         if now - self.saved_at >= SAVE_EVERY {
             self.saved_at = now;
             self.save();
@@ -292,16 +291,15 @@ impl Character {
     }
 
     /// One window drag is one event.
-    fn watch_windows(&mut self, w: &World, own_move: bool) {
+    fn watch_windows(&mut self, w: &World) {
         let shifted = self.wins.iter().any(|&(id, x, y)| {
             w.window(id).is_some_and(|n| (n.rect.x0 - x).abs() + (n.rect.y0 - y).abs() > 8.0)
         });
-        let by_user = shifted && !own_move && !self.own_move && w.idle < 5.0;
+        let by_user = shifted && w.idle < 5.0;
         if by_user && !self.moving {
             self.today.moves += 1.0;
         }
         self.moving = by_user;
-        self.own_move = own_move;
         self.wins.clear();
         self.wins.extend(w.windows.iter().map(|n| (n.id, n.rect.x0, n.rect.y0)));
     }
@@ -517,7 +515,7 @@ mod tests {
                 if on && rng.chance(u.moves_per_hour * 5.0 / 3600.0) {
                     w.windows[0].rect.x0 += if w.windows[0].rect.x0 > 1000.0 { -200.0 } else { 100.0 };
                 }
-                c.observe((day * 86400 + sec) as f64, &w, false);
+                c.observe((day * 86400 + sec) as f64, &w);
             }
             (0..u.plays).for_each(|_| c.played());
             (0..u.strokes).for_each(|_| c.stroked());
@@ -603,7 +601,7 @@ mod tests {
         // Without petting a grudge passes by itself.
         c.traits.trust = WARIEST;
         let w = desktop();
-        (0..40 * 720).for_each(|i| c.observe(i as f64 * 5.0, &w, false));
+        (0..40 * 720).for_each(|i| c.observe(i as f64 * 5.0, &w));
         assert_eq!(c.traits.trust, 0.0);
     }
 
@@ -612,15 +610,15 @@ mod tests {
         let mut c = Character::default();
         let mut w = desktop();
         w.hour = 2;
-        c.observe(0.0, &w, false);
-        c.observe(1e9, &w, false);
-        c.observe(5.0, &w, false);
-        c.observe(f64::MAX, &w, false);
+        c.observe(0.0, &w);
+        c.observe(1e9, &w);
+        c.observe(5.0, &w);
+        c.observe(f64::MAX, &w);
         assert!(c.today.night * 3600.0 <= 3.0 * MAX_STEP + 1e-9);
         // The date jumps back and forth: nothing changes without lived time.
         for i in 0..1000 {
             w.day = 1 + i % 28;
-            c.observe(10.0 + i as f64, &w, false);
+            c.observe(10.0 + i as f64, &w);
         }
         assert!(c.traits.owl.abs() < 0.05 && c.days < 3.0, "{:?} {}", c.traits, c.days);
         // The app was off for a month: the character is the same.
@@ -628,7 +626,7 @@ mod tests {
         let mut d = Character::default();
         d.parse(&c.text());
         w.month = 8;
-        d.observe(0.0, &w, false);
+        d.observe(0.0, &w);
         assert!((d.traits.owl - 0.5).abs() < 0.01);
     }
 
@@ -640,23 +638,21 @@ mod tests {
     }
 
     #[test]
-    fn window_drag_is_one_event_and_own_surf_is_none() {
+    fn window_drag_is_one_event() {
         let mut c = Character::default();
         let mut w = desktop();
         let mut now = 0.0;
-        let mut step = |c: &mut Character, w: &mut World, dx: f64, own: bool| {
+        let mut step = |c: &mut Character, w: &mut World, dx: f64| {
             w.windows[0].rect.x0 += dx;
             now += 1.0;
-            c.observe(now, w, own);
+            c.observe(now, w);
         };
-        step(&mut c, &mut w, 0.0, false);
-        (0..5).for_each(|_| step(&mut c, &mut w, 30.0, false));
+        step(&mut c, &mut w, 0.0);
+        (0..5).for_each(|_| step(&mut c, &mut w, 30.0));
         assert_eq!(c.today.moves, 1.0);
-        step(&mut c, &mut w, 0.0, false);
-        (0..5).for_each(|_| step(&mut c, &mut w, 30.0, true));
-        // Putting the window back right after surfing does not count either.
-        step(&mut c, &mut w, -30.0, false);
-        assert_eq!(c.today.moves, 1.0);
+        step(&mut c, &mut w, 0.0);
+        step(&mut c, &mut w, 30.0);
+        assert_eq!(c.today.moves, 2.0);
     }
 
     #[test]
@@ -685,7 +681,7 @@ mod tests {
 
         // Saves itself every few minutes.
         d.traits.coder = 0.7;
-        d.observe(SAVE_EVERY + 1.0, &desktop(), false);
+        d.observe(SAVE_EVERY + 1.0, &desktop());
         assert_eq!(Character::load(path).traits.coder, 0.7);
         std::fs::remove_dir_all(&dir).unwrap();
     }

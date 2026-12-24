@@ -378,12 +378,6 @@ fn pose(p: &Pet, w: &World, t: f64, clock: f64) -> Pose {
             o.squash = 1;
             o.eyes = Eyes::Focus;
         }
-        Act::Surf => {
-            o.arm_l = 3 + wave(t, 1.0, 2.0);
-            o.arm_r = 3 - wave(t, 1.0, 2.0);
-            o.squash = 1;
-            o.eyes = Eyes::Happy;
-        }
         Act::Kick => {
             o.legs = if t < 0.2 { [0, 0, 0, 1] } else { [0, 0, 0, 3] };
             o.eyes = Eyes::Focus;
@@ -475,7 +469,7 @@ fn body(c: &mut Canvas, o: &Pose) {
 /// Things behind the body.
 fn back(c: &mut Canvas, p: &Pet, o: &Pose, t: f64, clock: f64) {
     let (b, top) = (o.base(), o.top());
-    let moving = matches!(p.act, Act::Run | Act::Skate | Act::Balloon | Act::Fall | Act::Surf);
+    let moving = matches!(p.act, Act::Run | Act::Skate | Act::Balloon | Act::Fall);
     match p.costume {
         Costume::Hero | Costume::King => {
             let (a, d) = if p.costume == Costume::Hero { ('r', 'R') } else { ('p', 'P') };

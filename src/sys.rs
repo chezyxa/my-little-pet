@@ -15,26 +15,11 @@ use std::ptr::null;
 
 type Cf = *const c_void;
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct Pair {
-    a: f64,
-    b: f64,
-}
-
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn CGWindowListCopyWindowInfo(option: u32, relative: u32) -> *mut NSArray<NSDictionary<NSString, AnyObject>>;
     fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
     fn CGEventSourceCounterForEventType(state: i32, kind: u32) -> u32;
-    fn AXIsProcessTrusted() -> u8;
-    fn AXIsProcessTrustedWithOptions(options: Cf) -> u8;
-    fn AXUIElementCreateApplication(pid: i32) -> Cf;
-    fn AXUIElementCopyAttributeValue(el: Cf, attr: Cf, out: *mut Cf) -> i32;
-    fn AXUIElementSetAttributeValue(el: Cf, attr: Cf, value: Cf) -> i32;
-    fn AXUIElementSetMessagingTimeout(el: Cf, seconds: f32) -> i32;
-    fn AXValueCreate(kind: u32, value: *const c_void) -> Cf;
-    fn AXValueGetValue(value: Cf, kind: u32, out: *mut c_void) -> u8;
 }
 
 #[link(name = "IOKit", kind = "framework")]
@@ -47,7 +32,6 @@ unsafe extern "C" {
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFRelease(x: Cf);
-    fn CFRetain(x: Cf) -> Cf;
     fn CFArrayGetCount(a: Cf) -> isize;
     fn CFArrayGetValueAtIndex(a: Cf, i: isize) -> Cf;
 }
@@ -123,101 +107,9 @@ impl Drop for Owned {
     }
 }
 
-fn cf(s: &NSString) -> Cf {
-    s as *const NSString as Cf
-}
-
 fn num(d: &NSDictionary<NSString, AnyObject>, key: &NSString) -> Option<f64> {
     let v = d.objectForKey(key)?;
     Some(v.downcast_ref::<NSNumber>()?.doubleValue())
-}
-
-fn attr(el: Cf, name: &NSString) -> Option<Owned> {
-    let mut out = null();
-    let err = unsafe { AXUIElementCopyAttributeValue(el, cf(name), &mut out) };
-    (err == 0 && !out.is_null()).then_some(Owned(out))
-}
-
-fn ax_rect(el: Cf) -> Option<Rect> {
-    let (p, s) = (attr(el, ns_string!("AXPosition"))?, attr(el, ns_string!("AXSize"))?);
-    let (mut a, mut b) = (Pair::default(), Pair::default());
-    let ok = unsafe {
-        AXValueGetValue(p.0, 1, &mut a as *mut _ as *mut c_void) != 0
-            && AXValueGetValue(s.0, 2, &mut b as *mut _ as *mut c_void) != 0
-    };
-    ok.then(|| Rect::new(a.a, a.b, b.a, b.b))
-}
-
-fn ax_app(pid: i32) -> Option<Owned> {
-    let app = Owned(unsafe { AXUIElementCreateApplication(pid) });
-    if app.0.is_null() {
-        return None;
-    }
-    unsafe { AXUIElementSetMessagingTimeout(app.0, 0.1) };
-    Some(app)
-}
-
-pub fn accessibility() -> bool {
-    unsafe { AXIsProcessTrusted() != 0 }
-}
-
-/// Show the system prompt for Accessibility access.
-pub fn ask_accessibility() -> bool {
-    let yes = NSNumber::new_bool(true);
-    let d = NSDictionary::from_slices(&[ns_string!("AXTrustedCheckOptionPrompt")], &[&*yes]);
-    unsafe { AXIsProcessTrustedWithOptions(Retained::as_ptr(&d) as Cf) != 0 }
-}
-
-/// The window being surfed right now. Goes back to its place when dropped.
-pub struct Surf {
-    pub id: u32,
-    el: Owned,
-    home: Pair,
-    last: f64,
-}
-
-impl Surf {
-    pub fn start(win: &Win) -> Option<Surf> {
-        let app = ax_app(win.pid)?;
-        let list = attr(app.0, ns_string!("AXWindows"))?;
-        for i in 0..unsafe { CFArrayGetCount(list.0) } {
-            let el = unsafe { CFArrayGetValueAtIndex(list.0, i) };
-            let Some(r) = ax_rect(el) else { continue };
-            let same = (r.x0 - win.rect.x0).abs() < 2.0
-                && (r.y0 - win.rect.y0).abs() < 2.0
-                && (r.w() - win.rect.w()).abs() < 2.0;
-            if same {
-                let el = Owned(unsafe { CFRetain(el) });
-                unsafe { AXUIElementSetMessagingTimeout(el.0, 0.1) };
-                return Some(Surf { id: win.id, el, home: Pair { a: r.x0, b: r.y0 }, last: 0.0 });
-            }
-        }
-        None
-    }
-
-    pub fn offset(&mut self, dx: f64) {
-        if (dx - self.last).abs() < 0.5 {
-            return;
-        }
-        self.last = dx;
-        self.put(dx);
-    }
-
-    fn put(&self, dx: f64) {
-        let p = Pair { a: self.home.a + dx, b: self.home.b };
-        unsafe {
-            let v = Owned(AXValueCreate(1, &p as *const _ as *const c_void));
-            if !v.0.is_null() {
-                AXUIElementSetAttributeValue(self.el.0, cf(ns_string!("AXPosition")), v.0);
-            }
-        }
-    }
-}
-
-impl Drop for Surf {
-    fn drop(&mut self) {
-        self.put(0.0);
-    }
 }
 
 #[derive(Default)]
@@ -227,7 +119,6 @@ pub struct Poller {
     pub apps: usize,
     keys: u32,
     key_log: Vec<(f64, u32)>,
-    dock_ax: Option<Rect>,
     own_pid: i32,
     /// A full-screen app on the pet's screen.
     fullscreens: Vec<Rect>,
@@ -335,7 +226,6 @@ impl Poller {
             libc::localtime_r(&t, &mut tm);
             (w.hour, w.month, w.day) = (tm.tm_hour as u32, tm.tm_mon as u32 + 1, tm.tm_mday as u32);
         }
-        w.can_move_windows = accessibility();
     }
 
     fn dock(&mut self, w: &mut World, screens: &NSArray<NSScreen>) {
@@ -357,22 +247,16 @@ impl Poller {
             if inset < 12.0 {
                 continue; // The Dock is hidden, on the side or on another screen.
             }
-            if accessibility() {
-                self.dock_ax = dock_by_ax().or(self.dock_ax);
-            }
-            let rect = match self.dock_ax {
-                Some(a) if a.w() > 50.0 && a.y1 > r.y1 - 40.0 => a,
-                _ => {
-                    // Without Accessibility access the width is estimated from the number of icons.
-                    let n = |k: &NSString| p.arrayForKey(k).map_or(0, |a| a.count());
-                    let pinned = n(ns_string!("persistent-apps"));
-                    let others = n(ns_string!("persistent-others"));
-                    let recent = n(ns_string!("recent-apps"));
-                    let icons = (pinned + others + recent + 2) as f64;
-                    let width = (icons * (tile + tile * 0.09) + tile * 0.9).min(r.w() - 8.0);
-                    let cx = (r.x0 + r.x1) / 2.0;
-                    Rect { x0: cx - width / 2.0, y0: r.y1 - inset + 4.0, x1: cx + width / 2.0, y1: r.y1 }
-                }
+            let rect = {
+                // The exact width would need Accessibility access, so it is estimated from the number of icons.
+                let n = |k: &NSString| p.arrayForKey(k).map_or(0, |a| a.count());
+                let pinned = n(ns_string!("persistent-apps"));
+                let others = n(ns_string!("persistent-others"));
+                let recent = n(ns_string!("recent-apps"));
+                let icons = (pinned + others + recent + 2) as f64;
+                let width = (icons * (tile + tile * 0.09) + tile * 0.9).min(r.w() - 8.0);
+                let cx = (r.x0 + r.x1) / 2.0;
+                Rect { x0: cx - width / 2.0, y0: r.y1 - inset + 4.0, x1: cx + width / 2.0, y1: r.y1 }
             };
             w.dock = Some(Dock { rect, tile, magnify });
             break;
@@ -383,16 +267,6 @@ impl Poller {
 fn bundle_id(pid: i32) -> Option<String> {
     let app = objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
     Some(app.bundleIdentifier()?.to_string())
-}
-
-fn dock_by_ax() -> Option<Rect> {
-    let apps = objc2_app_kit::NSRunningApplication::runningApplicationsWithBundleIdentifier(ns_string!("com.apple.dock"));
-    let app = ax_app(apps.firstObject()?.processIdentifier())?;
-    let kids = attr(app.0, ns_string!("AXChildren"))?;
-    if unsafe { CFArrayGetCount(kids.0) } < 1 {
-        return None;
-    }
-    ax_rect(unsafe { CFArrayGetValueAtIndex(kids.0, 0) })
 }
 
 fn battery(w: &mut World) {

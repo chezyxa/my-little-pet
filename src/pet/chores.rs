@@ -129,14 +129,14 @@ impl Pet {
             Act::Plant => Event::Planted,
             _ => Event::Watered,
         };
-        self.effects.push(Effect::Home(e));
+        self.effects.push(e);
         self.puff(Kind::Star, 6, 70.0);
         self.set(Act::Hop, 1.2);
     }
 
     /// A find was obtained: record it and show off.
     pub(super) fn show_find(&mut self) {
-        self.effects.push(Effect::Home(Event::Found(self.chore.catch)));
+        self.effects.push(Event::Found(self.chore.catch));
         self.puff(Kind::Star, 6, 70.0);
         self.set(Act::Show, 2.6);
     }
@@ -276,7 +276,7 @@ mod tests {
                 p.update(&w, 1.0 / 60.0);
             }
             assert_eq!((p.act, p.chore.catch), (Act::Show, hook));
-            let got: Vec<_> = p.effects.drain(..).filter_map(|e| if let Effect::Home(e) = e { Some(e) } else { None }).collect();
+            let got: Vec<_> = p.effects.drain(..).collect();
             assert_eq!(got, [Event::Found(hook)]);
         }
         assert!(kinds.len() > 6);
@@ -299,9 +299,7 @@ mod tests {
             p.update(&w, 1.0 / 30.0);
             slept |= p.act == Act::Home;
             for e in p.effects.drain(..) {
-                if let Effect::Home(e) = e {
-                    home.apply(e, now);
-                }
+                home.apply(e, now);
             }
         }
         assert!(w.nest.ready(), "house: {}", w.nest.stage);

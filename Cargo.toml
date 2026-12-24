@@ -3,6 +3,7 @@ name = "my-little-pet"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/chezyxa/my-little-pet"
 description = "A pixel pet that lives on your macOS desktop"
 
 [dependencies]

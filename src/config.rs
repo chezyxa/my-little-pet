@@ -8,7 +8,6 @@ pub struct Config {
     pub costume: Costume,
     pub accessory: Accessory,
     pub scale: f64,
-    pub surf: bool,
     /// Costume from a file: name without extension; empty means none.
     pub skin: String,
     /// Guests from the local network: opt-in only.
@@ -28,7 +27,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { auto: true, costume: Costume::None, accessory: Accessory::None, scale: 3.0, surf: false, skin: String::new(), guests: false, pep: Pep::Normal, sounds: false, remind: true, auto_quiet: true, quiet_until: 0, tea_at: 0, note: String::new() }
+        Config { auto: true, costume: Costume::None, accessory: Accessory::None, scale: 3.0, skin: String::new(), guests: false, pep: Pep::Normal, sounds: false, remind: true, auto_quiet: true, quiet_until: 0, tea_at: 0, note: String::new() }
     }
 }
 
@@ -48,7 +47,6 @@ impl Config {
             match k {
                 "auto" => c.auto = v == "true",
                 "skin" => c.skin = v.to_string(),
-                "surf" => c.surf = v == "true",
                 "guests" => c.guests = v == "true",
                 "sounds" => c.sounds = v == "true",
                 "remind" => c.remind = v != "false",
@@ -68,12 +66,11 @@ impl Config {
 
     fn text(&self) -> String {
         format!(
-            "auto={}\ncostume={}\naccessory={}\nscale={}\nsurf={}\nguests={}\n",
+            "auto={}\ncostume={}\naccessory={}\nscale={}\nguests={}\n",
             self.auto,
             self.costume.key(),
             self.accessory.key(),
             self.scale,
-            self.surf,
             self.guests
         ) + &format!(
             "skin={}\npep={}\nsounds={}\nremind={}\nauto_quiet={}\nquiet_until={}\ntea_at={}\nnote={}\n",
@@ -96,7 +93,7 @@ mod tests {
     #[test]
     fn round_trip_and_garbage() {
         assert!(!Config::parse("").guests && !Config::parse("guests=1").guests);
-        let c = Config { auto: false, costume: Costume::Pirate, accessory: Accessory::Scarf, scale: 4.0, surf: true, skin: "my = frog".into(), guests: true, pep: Pep::Lazy, sounds: true, remind: false, auto_quiet: false, quiet_until: 5, tea_at: 7, note: "bread=2, milk".into() };
+        let c = Config { auto: false, costume: Costume::Pirate, accessory: Accessory::Scarf, scale: 4.0, skin: "my = frog".into(), guests: true, pep: Pep::Lazy, sounds: true, remind: false, auto_quiet: false, quiet_until: 5, tea_at: 7, note: "bread=2, milk".into() };
         assert_eq!(Config::parse(&c.text()).text(), c.text());
         assert_eq!(Config::parse("scale=999\ncostume=???\ngarbage").text(), Config::default().text());
     }

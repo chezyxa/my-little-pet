@@ -45,13 +45,13 @@ impl Helper {
     }
 }
 
-/// Ask for the sign text. Called straight from the menu item: the dialog spins its own loop.
-pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
+pub fn edit_menu(mtm: MainThreadMarker) {
     let app = NSApplication::sharedApplication(mtm);
     if app.mainMenu().is_none() {
-        // Without an Edit menu ⌘C, ⌘V and ⌘A would not work in the field.
+        // Without an Edit menu ⌘W, ⌘C, ⌘V and ⌘A would not work in our windows.
         let (bar, root, edit) = (NSMenu::new(mtm), NSMenuItem::new(mtm), NSMenu::new(mtm));
         for (title, action, key) in [
+            ("Close", sel!(performClose:), "w"),
             ("Cut", sel!(cut:), "x"),
             ("Copy", sel!(copy:), "c"),
             ("Paste", sel!(paste:), "v"),
@@ -71,6 +71,12 @@ pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
         bar.addItem(&root);
         app.setMainMenu(Some(&bar));
     }
+}
+
+/// Ask for the sign text. Called straight from the menu item: the dialog spins its own loop.
+pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
+    edit_menu(mtm);
+    let app = NSApplication::sharedApplication(mtm);
     let a = NSAlert::new(mtm);
     a.setMessageText(ns_string!("What should the sign say?"));
     a.setInformativeText(ns_string!("The pet will carry it until you remove it. The text is stored only on this Mac."));
@@ -263,26 +269,13 @@ impl App {
         }
     }
 
-    pub(super) fn helper_item(&self, i: &NSMenuItem, t: isize) -> bool {
+    pub(super) fn helper_on(&self, t: isize) -> bool {
         match t {
             tag::PEP..tag::PEP_END => Pep::ALL[(t - tag::PEP) as usize] == self.cfg.pep,
             tag::SOUNDS => self.cfg.sounds,
             tag::REMIND => self.cfg.remind,
             tag::AUTO_QUIET => self.cfg.auto_quiet,
-            tag::NOTE_OFF => {
-                i.setHidden(self.cfg.note.is_empty());
-                false
-            }
-            tag::LOGIN => {
-                let s = self.helper.login.unwrap_or(State::Unavailable);
-                i.setHidden(s == State::Unavailable);
-                i.setTitle(&NSString::from_str(if s == State::Waiting {
-                    "Launch at login (allow it in System Settings)"
-                } else {
-                    "Launch at login"
-                }));
-                matches!(s, State::On | State::Waiting)
-            }
+            tag::LOGIN => matches!(self.helper.login, Some(State::On | State::Waiting)),
             _ => false,
         }
     }

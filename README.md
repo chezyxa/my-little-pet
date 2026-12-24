@@ -17,7 +17,13 @@ cd my-little-pet
 
 The pet's icon appears in the menu bar; right-clicking the pet opens the same menu.
 For debugging, `PET_LOG=1 cargo run` prints every change of action, and `cargo run -- --sheet sheet.bmp` draws a sprite sheet (`--bits` draws the little scenes).
-`PET_DEMO=3 cargo run` plays every little scene in turn, three seconds each.
+`PET_DEMO=3 cargo run` plays every little scene in turn, three seconds each, and `PET_SHOTS=folder cargo run` saves a picture of every settings page.
+
+## Settings
+
+**Settings…** in the menu opens a window with everything in one place: size and activity, outfits with previews, tea timer,
+quiet mode, breaks and the sign, the pet's character, guests, and information about the project.
+Changes apply at once. The menu keeps the quick actions.
 
 ## Everyday features
 
@@ -46,7 +52,7 @@ Scenes do not repeat until many others have played. **Ask to > Surprise me** pic
 The pet gradually adapts to its owner: it becomes a night owl or an early bird, a programmer, a music lover, playful,
 restless or a homebody, and it learns to trust your hands or grows wary of the cursor. The first changes show after a few days,
 and the character settles in about a month. A grudge over being thrown passes quickly: pet it by moving the cursor slowly.
-The Character menu shows what has formed so far and lets you start over.
+The **Character** page in the settings shows what has formed so far and lets you start over.
 
 ## Make a costume without programming
 
@@ -78,7 +84,7 @@ cargo run -- --preview examples/costumes/frog.txt frog.bmp
 
 ## Guests
 
-You need two Macs on the same local network, both with **Guests > Allow guests from the local network** turned on.
+You need two Macs on the same local network, both with **Allow guests from the local network** turned on.
 **Go visiting** sends the pet to a free neighbour, where the two wave, dance, play ball and may swap costumes.
 It returns after a couple of minutes, or sooner with **Call home** or, on the host's side, **See the guest off**.
 If the connection is lost, the pet is back home in about 10 seconds. Swapping never changes an outfit you chose by hand.
@@ -95,7 +101,8 @@ bring or take away a drawn pet.
 
 With guests off there is no networking at all. The pet sees window frames and which app they belong to, the name of the active app,
 the number of key presses (never the keys themselves), battery charge and system load.
-Accessibility access is needed only for surfing windows and for the exact Dock edges.
+It asks for no macOS permissions such as Accessibility or Screen Recording: window titles and contents are out of its reach.
+Local network access is requested only if you turn on guests.
 The character is stored in `character.txt` next to the settings: just the traits, the number of days together and the current day's
 totals (hours and counts). It holds no activity log, app names or event times, and the file is never sent anywhere.
 
@@ -115,6 +122,7 @@ totals (hours and counts). It holds no activity log, app names or event times, a
 | `src/pet/chores.rs`, `src/art/yard.rs`, `src/app/yard.rs` | household chores, their art and windows |
 | `src/snail.rs` | the snail |
 | `src/aide.rs`, `src/app/helper.rs` | quiet mode, tea timer, breaks and sign: logic and windows |
+| `src/app/prefs.rs` | the settings window |
 | `src/sound.rs`, `src/autostart.rs` | synthesised sounds and launch at login |
 | `src/sys.rs` | polling macOS (FFI) |
 | `src/app.rs` | transparent windows, menu, mouse, main loop |

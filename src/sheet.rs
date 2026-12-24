@@ -94,7 +94,7 @@ pub fn write(path: &str) -> std::io::Result<()> {
     for (a, t) in [
         (Walk, 0.1), (Run, 0.2), (Jump, 0.2), (Fall, 0.2), (Umbrella, 0.5), (Land, 0.1), (Held, 0.2), (Dizzy, 0.9),
         (Climb, 0.5), (Balloon, 1.0), (Sit, 1.0), (Sleep, 3.0), (Wave, 0.2), (Love, 0.9), (Startle, 0.1), (Hop, 0.2),
-        (Charge, 1.0), (Magnify, 1.0), (Trash, 1.5), (Surf, 1.0), (Kick, 0.3), (Dance, 1.0), (Dance, 0.3), (Flip, 0.3),
+        (Charge, 1.0), (Magnify, 1.0), (Trash, 1.5), (Kick, 0.3), (Dance, 1.0), (Dance, 0.3), (Flip, 0.3),
         (Guitar, 1.5), (Laptop, 1.0), (Coffee, 1.0), (Book, 1.0), (Skate, 1.0), (Fish, 5.0), (Fish, 12.3), (Broom, 1.0),
         (Barbell, 1.5), (Juggle, 1.3), (Bubbles, 2.5), (Snowman, 9.0), (Gift, 1.0), (Gift, 3.2),
         (Brew, 1.0), (Brew, 6.0), (Serve, 1.0), (Serve, 3.0), (Unbox, 1.0), (Unbox, 2.4), (Grumble, 1.0), (Pat, 1.0),

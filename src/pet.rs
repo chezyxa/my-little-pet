@@ -5,7 +5,7 @@ use crate::places::{self, Place};
 use crate::character::{Character, Whim};
 use crate::skins::Skin;
 use crate::world::{Seg, Support, World};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 use std::rc::Rc;
 
 mod chores;
@@ -113,7 +113,6 @@ choices!(
         Place = "App scene",
         Balloon = "Balloon",
         Climb = "Climb a window",
-        Surf = "Surf a window",
         Sleep = "Sleep",
     }
 );
@@ -142,7 +141,6 @@ pub enum Act {
     Trash,
     /// The scene for the app underfoot.
     Place(Place),
-    Surf,
     Kick,
     Dance,
     Flip,
@@ -231,14 +229,6 @@ pub struct Particle {
     pub life: f64,
 }
 
-pub enum Effect {
-    /// Shift a window horizontally relative to its original place.
-    SurfOffset(u32, f64),
-    SurfEnd,
-    /// Something long-lasting was done: remember it.
-    Home(crate::home::Event),
-}
-
 #[derive(Default, Clone, Copy)]
 pub struct Ball {
     pub active: bool,
@@ -273,7 +263,7 @@ pub struct Pet {
     pub accessory: Accessory,
     pub auto_costume: bool,
     pub particles: Vec<Particle>,
-    pub effects: Vec<Effect>,
+    pub effects: Vec<crate::home::Event>,
     pub ball: Ball,
     pub rng: Rng,
     pub energy: f64,
@@ -399,9 +389,6 @@ impl Pet {
     }
 
     fn set(&mut self, act: Act, dur: f64) {
-        if self.act == Act::Surf && act != Act::Surf {
-            self.effects.push(Effect::SurfEnd);
-        }
         if !matches!(act, Act::Walk | Act::Unbox) {
             self.cargo = false;
         }
@@ -676,12 +663,6 @@ impl Pet {
                 }
                 return;
             }
-            Trick::Surf => {
-                if matches!(self.support, Some(Support::Window(_))) && w.can_move_windows {
-                    return self.set(Act::Surf, 6.0);
-                }
-                return self.startle();
-            }
             Trick::Sleep => {
                 self.energy = 0.2;
                 (Act::Sleep, 40.0)
@@ -858,7 +839,6 @@ impl Pet {
             Chase,
             Trash,
             Theme,
-            Surf,
             Magnify,
             Nap,
             Snail,
@@ -888,7 +868,6 @@ impl Pet {
             (if w.idle < 3.0 { 1.3 } else { 0.0 }, Chase),
             (if on_dock { 1.4 } else { 0.0 }, Trash),
             (theme, Theme),
-            (if on_win && w.can_move_windows { 3.0 } else { 0.0 }, Surf),
             (0.3 + 3.0 * is(Costume::Detective), Magnify),
             (ch.nap(w.hour, self.energy), Nap),
             (if w.nest.snail.is_some() && seg.on == Support::Floor { 1.2 } else { 0.0 }, Snail),
@@ -959,7 +938,6 @@ impl Pet {
             }
             Trash => self.go(r - 14.0, false, Next::Do(Act::Trash, 5.0)),
             Theme => self.play_place(w),
-            Surf => self.set(Act::Surf, 6.0),
             Magnify => self.set(Act::Magnify, 6.0),
             Snail => {
                 if !self.visit_snail(seg, w) {
@@ -1090,7 +1068,7 @@ impl Pet {
         self.last_cursor = w.cursor;
         if self.stroke > 170.0 {
             self.stroke = 0.0;
-            if self.act.grounded() && !matches!(self.act, Act::Love | Act::Surf) {
+            if self.act.grounded() && self.act != Act::Love {
                 self.character.stroked();
                 self.love();
             }
@@ -1136,7 +1114,7 @@ impl Pet {
                 let now = (win.rect.x0, win.rect.y0);
                 if let Some(old) = self.anchor {
                     let (dx, dy) = (now.0 - old.0, now.1 - old.1);
-                    if dx.abs() + dy.abs() > 0.1 && self.act != Act::Surf {
+                    if dx.abs() + dy.abs() > 0.1 {
                         self.wobble = 0.35;
                     }
                     self.x += dx;
@@ -1187,13 +1165,6 @@ impl Pet {
                     let (l, r) = (seg.x0 + pad, (seg.x1 - pad).max(seg.x0 + pad));
                     // Already past the edge: do not jerk back.
                     self.x = (self.x + v * dt).clamp(l.min(self.x), r.max(self.x));
-                }
-            }
-            Act::Surf => {
-                if let Some(Support::Window(id)) = self.support {
-                    let k = (self.t / self.dur).min(1.0);
-                    let off = (k * TAU * 2.0).sin() * 55.0 * (k * PI).sin();
-                    self.effects.push(Effect::SurfOffset(id, off));
                 }
             }
             Act::Home | Act::Build if !self.at_house(w) => return self.set(Act::Idle, 0.5),
@@ -1585,7 +1556,6 @@ mod tests {
                 Win { id: 2, pid: 1, rect: Rect::new(200.0, 300.0, 800.0, 700.0) },
             ],
             dock: Some(Dock { rect: Rect::new(300.0, 1047.0, 1100.0, 70.0), tile: 48.0, magnify: 17.0 }),
-            can_move_windows: true,
             hour: 12,
             month: 12,
             day: 22,
@@ -1638,9 +1608,7 @@ mod tests {
                 }
                 p.update(&w, 1.0 / 60.0);
                 for e in p.effects.drain(..) {
-                    if let Effect::Home(e) = e {
-                        home.apply(e, now);
-                    }
+                    home.apply(e, now);
                 }
                 seen.insert(format!("{:?}", p.act));
                 assert!(p.x.is_finite() && p.y.is_finite());
@@ -1653,7 +1621,7 @@ mod tests {
                 assert!(!p.ball.active || (p.ball.y < 1120.0 && p.ball.x > -30.0 && p.ball.x < 1760.0));
             }
         }
-        for a in ["Walk", "Run", "Jump", "Climb", "Balloon", "Umbrella", "Fish", "Surf", "Trash", "Skate", "Kick", "Sleep", "Sit", "Build", "Plant", "Water", "Show", "Home"] {
+        for a in ["Walk", "Run", "Jump", "Climb", "Balloon", "Umbrella", "Fish", "Trash", "Skate", "Kick", "Sleep", "Sit", "Build", "Plant", "Water", "Show", "Home"] {
             assert!(seen.contains(a), "never happened: {a}; seen {seen:?}");
         }
     }
@@ -1713,24 +1681,6 @@ mod tests {
         w.rebuild();
         p.update(&w, 1.0 / 60.0);
         assert_eq!(p.act, Act::Fall);
-    }
-
-    #[test]
-    fn surfing_always_returns_the_window() {
-        let w = desktop();
-        let mut p = Pet::new(1200.0, 500.0, 3.0, 5);
-        p.auto_costume = false;
-        p.support = Some(Support::Window(1));
-        p.set(Act::Surf, 6.0);
-        let mut ended = false;
-        for _ in 0..420 {
-            p.update(&w, 1.0 / 60.0);
-            ended |= p.effects.drain(..).any(|e| matches!(e, Effect::SurfEnd));
-        }
-        assert!(ended);
-        p.set(Act::Surf, 6.0);
-        p.grab();
-        assert!(p.effects.iter().any(|e| matches!(e, Effect::SurfEnd)));
     }
 
     fn with_app(mut w: World, bundle: &str) -> World {

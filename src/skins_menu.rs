@@ -1,6 +1,6 @@
 //! The "costumes from files" section at the end of the Costume menu; rebuilt without a restart.
 
-use crate::skins::Library;
+use crate::skins::{Library, Skin};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
@@ -17,7 +17,12 @@ const DECOR: isize = 619;
 pub const SKIN: isize = 620;
 pub const END: isize = 900;
 
-const MAX_ERRORS: usize = 6;
+pub const MAX_ERRORS: usize = 6;
+
+/// The file and its author.
+pub fn tip(s: &Skin) -> String {
+    if s.author.is_empty() { format!("{}.txt", s.stem) } else { format!("{}.txt, by {}", s.stem, s.author) }
+}
 
 /// Removes the old section and builds a new one; returns the items that can be chosen.
 pub fn rebuild(mtm: MainThreadMarker, menu: &NSMenu, target: &AnyObject, lib: &Library) -> Vec<Retained<NSMenuItem>> {
@@ -55,8 +60,7 @@ pub fn rebuild(mtm: MainThreadMarker, menu: &NSMenu, target: &AnyObject, lib: &L
     };
     line();
     for (s, tag) in lib.skins.iter().zip(SKIN..END) {
-        let tip = if s.author.is_empty() { format!("{}.txt", s.stem) } else { format!("{}.txt, by {}", s.stem, s.author) };
-        item(&s.name, tag, &tip);
+        item(&s.name, tag, &tip(s));
     }
     for e in lib.errors.iter().take(MAX_ERRORS) {
         item(&format!("⚠ {e}"), DECOR, "");

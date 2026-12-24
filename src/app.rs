@@ -7,12 +7,12 @@ use crate::canvas::Canvas;
 use crate::character::{self, Character};
 use crate::config::{self, Config};
 use crate::guests::Status;
-use crate::pet::{Accessory, Act, Costume, Effect, Pet, Trick};
+use crate::pet::{Accessory, Act, Costume, Pet, Trick};
 use crate::sheet;
 use crate::skins::{self, Library};
 use crate::skins_menu;
 use crate::stage::{Guests, Info};
-use crate::sys::{self, Poller, Surf};
+use crate::sys::{self, Poller};
 use crate::world::{Support, World};
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
@@ -29,6 +29,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 mod helper;
+mod prefs;
 mod yard;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -105,6 +106,24 @@ define_class!(
                 return;
             }
             push(Input::Menu(item.tag()));
+        }
+        /// A button, checkbox or field in the settings window.
+        #[unsafe(method(press:))]
+        fn press(&self, c: &NSControl) {
+            if c.tag() != tag::FORGET_ASK {
+                push(Input::Menu(c.tag()));
+            } else if prefs::ask_forget(self.mtm()) {
+                push(Input::Menu(tag::FORGET));
+            }
+        }
+        /// The control's tag is the first one of its group.
+        #[unsafe(method(segment:))]
+        fn segment(&self, c: &NSSegmentedControl) {
+            let i = c.selectedSegment();
+            let step = if c.tag() == tag::SIZE { prefs::SIZES.get(i as usize).map(|s| s.0) } else { Some(i) };
+            if let Some(n) = step {
+                push(Input::Menu(c.tag() + n));
+            }
         }
     }
 );
@@ -245,12 +264,17 @@ mod tag {
     pub const HIDE: isize = 2;
     pub const CALL: isize = 3;
     pub const BALL: isize = 4;
-    pub const SURF: isize = 5;
+    pub const SETTINGS: isize = 6;
+    pub const FORGET_ASK: isize = 7;
     pub const NOTE: isize = 10;
     pub const NOTE_OFF: isize = 11;
     pub const SOUNDS: isize = 12;
     pub const REMIND: isize = 13;
     pub const LOGIN: isize = 14;
+    pub const NOTE_SET: isize = 15;
+    pub const OPEN_LOGIN: isize = 17;
+    pub const OPEN_SITE: isize = 18;
+    pub const OPEN_DIR: isize = 19;
     pub const QUIET_MENU: isize = 20;
     pub const QUIET_HOUR: isize = 21;
     pub const QUIET_EVENING: isize = 22;
@@ -272,9 +296,6 @@ mod tag {
     pub const BIT: isize = 351;
     pub const SIZE: isize = 400;
     pub const SIZE_END: isize = 420;
-    pub const TRAIT: isize = 520;
-    pub const DAYS: isize = 530;
-    pub const KEEP: isize = 538;
     pub const FORGET: isize = 539;
     pub const GUESTS: isize = 540;
     pub const VISIT: isize = 541;
@@ -302,9 +323,11 @@ struct App {
     guest_info: Info,
     /// During a visit the system must not put the timer to sleep.
     awake: Option<Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>>,
-    surf: Option<Surf>,
     items: Vec<Retained<NSMenuItem>>,
     skins: Library,
+    /// The settings window, once it has been opened.
+    prefs: Option<prefs::Prefs>,
+    shots: Option<(isize, String)>,
     status: Retained<NSStatusItem>,
     _target: Retained<MenuTarget>,
     start: Instant,
@@ -314,15 +337,12 @@ struct App {
     calm: bool,
     polled: f64,
     hidden: bool,
-    asked_ax: bool,
     held: Option<(Who, f64, f64, f64)>,
     ball_prev: (f64, f64),
     log: bool,
     /// `PET_DEMO=2`: play every little scene in turn, two seconds each at most.
     demo: Option<(usize, f64)>,
     logged: Option<Act>,
-    /// When the character wording in the menu was last updated.
-    worded: f64,
 }
 
 impl Drop for Overlay {
@@ -390,12 +410,6 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     item(&m, "Until evening (19:00)", tag::QUIET_EVENING);
     item(&m, "Until morning (8:00)", tag::QUIET_MORNING);
     item(&m, "Turn off", tag::QUIET_OFF);
-    line(&m);
-    item(&m, "Automatically while the microphone is on", tag::AUTO_QUIET);
-    let m = sub("Activity");
-    for (i, p) in crate::pet::Pep::ALL.iter().enumerate() {
-        item(&m, p.label(), tag::PEP + i as isize);
-    }
     line(&menu);
     let m = sub("Costume");
     item(&m, "Changes outfits on its own", tag::AUTO);
@@ -407,25 +421,6 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     for (i, a) in Accessory::ALL.iter().enumerate() {
         item(&m, a.label(), tag::ACCESSORY + i as isize);
     }
-    let m = sub("Size");
-    for (n, l) in [(2, "Small"), (3, "Medium"), (4, "Large"), (6, "Huge")] {
-        item(&m, l, tag::SIZE + n);
-    }
-    let m = sub("Character");
-    for i in 0..character::LINES as isize {
-        item(&m, "", tag::TRAIT + i);
-    }
-    line(&m);
-    item(&m, "", tag::DAYS);
-    line(&m);
-    // Reset only takes effect after a second, confirming choice.
-    let again = NSMenuItem::new(mtm);
-    again.setTitle(ns_string!("Start character over"));
-    let sure = NSMenu::new(mtm);
-    item(&sure, "No, keep it", tag::KEEP);
-    item(&sure, "Yes, forget everything", tag::FORGET);
-    again.setSubmenu(Some(&sure));
-    m.addItem(&again);
     let m = sub("Guests");
     // We set item availability ourselves.
     m.setAutoenablesItems(false);
@@ -440,10 +435,10 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     line(&m);
     item(&m, "Allow guests from the local network", tag::GUESTS);
     line(&menu);
-    item(&menu, "Sounds", tag::SOUNDS);
-    item(&menu, "Remind me to take breaks", tag::REMIND);
-    item(&menu, "Launch at login", tag::LOGIN);
-    item(&menu, "Allow moving windows", tag::SURF);
+    item(&menu, "Settings…", tag::SETTINGS);
+    if let Some(i) = items.borrow().last() {
+        i.setKeyEquivalent(ns_string!(","));
+    }
     item(&menu, "Hide", tag::HIDE);
     line(&menu);
     item(&menu, "Quit", tag::QUIT);
@@ -521,9 +516,10 @@ impl App {
             guests,
             guest: None,
             awake: None,
-            surf: None,
             items,
             skins: Library::default(),
+            prefs: None,
+            shots: std::env::var("PET_SHOTS").ok().map(|d| (0, d)),
             status,
             _target: target,
             start: Instant::now(),
@@ -532,13 +528,11 @@ impl App {
             calm: false,
             polled: 0.0,
             hidden: false,
-            asked_ax: false,
             held: None,
             ball_prev: (0.0, 0.0),
             log: std::env::var_os("PET_LOG").is_some(),
             demo: std::env::var("PET_DEMO").ok().map(|s| (0, s.parse().unwrap_or(f64::INFINITY))),
             logged: None,
-            worded: 0.0,
             cfg,
         };
         app.body.resize(app.cfg.scale);
@@ -550,35 +544,41 @@ impl App {
         app
     }
 
-    fn refresh_menu(&self) {
-        self.refresh_character();
+    fn refresh_menu(&mut self) {
         for i in &self.items {
             let t = i.tag();
-            let on = match t {
-                tag::AUTO => self.cfg.auto,
-                tag::SURF => self.cfg.surf,
-                tag::GUESTS => self.cfg.guests,
-                tag::HIDE => self.hidden,
-                tag::COSTUME..tag::ACCESSORY => {
-                    !self.cfg.auto && self.pet.skin.is_none() && Costume::ALL.get((t - tag::COSTUME) as usize) == Some(&self.cfg.costume)
-                }
-                tag::ACCESSORY..tag::TRICK => {
-                    !self.cfg.auto && Accessory::ALL.get((t - tag::ACCESSORY) as usize) == Some(&self.cfg.accessory)
-                }
-                skins_menu::SKIN..skins_menu::END => {
-                    let s = self.skins.skins.get((t - skins_menu::SKIN) as usize);
-                    !self.cfg.auto && s.is_some() && s.map(|s| &s.stem) == self.pet.skin.as_ref().map(|s| &s.stem)
-                }
-                tag::SIZE..tag::SIZE_END => (t - tag::SIZE) as f64 == self.cfg.scale,
-                _ => self.helper_item(i, t),
-            };
-            i.setState(if on { NSControlStateValueOn } else { NSControlStateValueOff });
+            i.setState(if self.is_on(t) { NSControlStateValueOn } else { NSControlStateValueOff });
+            if t == tag::NOTE_OFF {
+                i.setHidden(self.cfg.note.is_empty());
+            }
             self.guest_item(i, t);
+        }
+        self.refresh_prefs();
+    }
+
+    /// Whether a menu item or a control with this tag is ticked.
+    fn is_on(&self, t: isize) -> bool {
+        match t {
+            tag::AUTO => self.cfg.auto,
+            tag::GUESTS => self.cfg.guests,
+            tag::HIDE => self.hidden,
+            tag::COSTUME..tag::ACCESSORY => {
+                !self.cfg.auto && self.pet.skin.is_none() && Costume::ALL.get((t - tag::COSTUME) as usize) == Some(&self.cfg.costume)
+            }
+            tag::ACCESSORY..tag::TRICK => {
+                !self.cfg.auto && Accessory::ALL.get((t - tag::ACCESSORY) as usize) == Some(&self.cfg.accessory)
+            }
+            skins_menu::SKIN..skins_menu::END => {
+                let s = self.skins.skins.get((t - skins_menu::SKIN) as usize);
+                !self.cfg.auto && s.is_some() && s.map(|s| &s.stem) == self.pet.skin.as_ref().map(|s| &s.stem)
+            }
+            tag::SIZE..tag::SIZE_END => (t - tag::SIZE) as f64 == self.cfg.scale,
+            _ => self.helper_on(t),
         }
     }
 
     fn guest_item(&self, i: &NSMenuItem, t: isize) {
-        let Info { on, online, peers, status } = self.guest_info;
+        let status = self.guest_info.status;
         let title = |s: &str| i.setTitle(&NSString::from_str(s));
         match t {
             tag::GUESTS_MENU => title(match status {
@@ -588,21 +588,33 @@ impl App {
             }),
             tag::GUESTS_INFO => {
                 i.setEnabled(false);
-                title(&match status {
-                    _ if !on => "Guests are off".into(),
-                    _ if !online => "Network unavailable".into(),
-                    Status::Away => "Pet is away visiting".into(),
-                    Status::Hosting => "Pet has a guest".into(),
-                    Status::Asking => "Knocking on a neighbour's door…".into(),
-                    Status::Leaving => "Getting ready to visit…".into(),
-                    Status::Home if peers == 0 => "No one nearby".into(),
-                    Status::Home => format!("Ready to host: {peers}"),
-                });
+                title(&self.guest_words());
             }
-            tag::VISIT => i.setEnabled(online && peers > 0 && status == Status::Home),
-            tag::RECALL => i.setEnabled(matches!(status, Status::Asking | Status::Leaving | Status::Away)),
-            tag::SEE_OFF => i.setEnabled(status == Status::Hosting),
+            tag::VISIT | tag::RECALL | tag::SEE_OFF => i.setEnabled(self.can_visit(t)),
             _ => {}
+        }
+    }
+
+    fn can_visit(&self, t: isize) -> bool {
+        let Info { online, peers, status, .. } = self.guest_info;
+        match t {
+            tag::VISIT => online && peers > 0 && status == Status::Home,
+            tag::RECALL => matches!(status, Status::Asking | Status::Leaving | Status::Away),
+            _ => status == Status::Hosting,
+        }
+    }
+
+    fn guest_words(&self) -> String {
+        let Info { on, online, peers, status } = self.guest_info;
+        match status {
+            _ if !on => "Guests are off".into(),
+            _ if !online => "Network unavailable".into(),
+            Status::Away => "Pet is away visiting".into(),
+            Status::Hosting => "Pet has a guest".into(),
+            Status::Asking => "Knocking on a neighbour's door…".into(),
+            Status::Leaving => "Getting ready to visit…".into(),
+            Status::Home if peers == 0 => "No one nearby".into(),
+            Status::Home => format!("Ready to host: {peers}"),
         }
     }
 
@@ -625,28 +637,12 @@ impl App {
         }
     }
 
-    /// Character lines: no action, hence grey; unused ones are hidden.
-    fn refresh_character(&self) {
-        let lines = self.pet.character.lines();
-        for i in &self.items {
-            let text = match i.tag() {
-                tag::DAYS => Some(self.pet.character.together()),
-                t @ tag::TRAIT..tag::DAYS => lines.get((t - tag::TRAIT) as usize).cloned(),
-                _ => continue,
-            };
-            unsafe { i.setAction(None) };
-            i.setHidden(text.is_none());
-            i.setTitle(&NSString::from_str(&text.unwrap_or_default()));
-        }
-    }
-
     fn command(&mut self, t: isize) {
         let (cx, cy) = self.world.cursor;
         match t {
             tag::QUIT => {
                 // Say goodbye: guest and host learn at once, not by timeout.
                 self.guests.enable(false, self.last, &mut self.pet);
-                self.surf = None;
                 self.pet.character.save();
                 NSApplication::sharedApplication(self.mtm).terminate(None);
             }
@@ -673,13 +669,6 @@ impl App {
             }
             tag::RECALL => self.guests.recall(self.last),
             tag::SEE_OFF => self.guests.see_off(self.last),
-            tag::SURF => {
-                self.cfg.surf = !self.cfg.surf;
-                if self.cfg.surf && !sys::accessibility() && !self.asked_ax {
-                    self.asked_ax = true;
-                    sys::ask_accessibility();
-                }
-            }
             tag::AUTO => {
                 self.cfg.auto = !self.cfg.auto;
                 self.pet.auto_costume = self.cfg.auto;
@@ -726,7 +715,7 @@ impl App {
                 self.guest = None;
             }
             _ => {
-                self.helper_command(t);
+                let _ = self.prefs_command(t) || self.helper_command(t);
             }
         }
         self.cfg.save();
@@ -789,18 +778,19 @@ impl App {
             self.items.retain(|i| !(skins_menu::FIRST..skins_menu::END).contains(&i.tag()));
             self.items.extend(skins_menu::rebuild(self.mtm, &m, &self._target, &self.skins));
         }
+        self.restock_prefs();
     }
 
     /// Pause before the next frame: 60 fps in motion, fewer when the pet stays put.
     fn pace(&mut self) -> f64 {
         let (cx, cy) = self.world.cursor;
         let p = &self.pet;
-        let still = p.act.grounded() && !matches!(p.act, Act::Walk | Act::Run | Act::Skate | Act::Surf | Act::Kick);
+        let still = p.act.grounded() && !matches!(p.act, Act::Walk | Act::Run | Act::Skate | Act::Kick);
         let still = still && !matches!(p.act, Act::Bit(b) if b.drift(0.5) != 0.0);
         let near = (cx - p.x).hypot(cy - p.y) < 120.0 && self.world.idle < 2.0;
         let riding = matches!(p.support, Some(Support::Window(_))) && NSEvent::pressedMouseButtons() != 0;
         let busy = self.held.is_some() || p.ball.active || near || riding || self.guests.lively();
-        let pause = if self.hidden || self.guests.away() {
+        let pause: f64 = if self.hidden || self.guests.away() {
             0.25
         } else if busy || !still {
             1.0 / 60.0
@@ -810,6 +800,8 @@ impl App {
             // Poses change 12 times a second, so drawing more often is pointless.
             1.0 / 15.0
         };
+        // Clicks in the settings window must not wait for a sleeping pet.
+        let pause = if self.prefs_open() { pause.min(1.0 / 15.0) } else { pause };
         self.calm = pause > 0.02;
         pause
     }
@@ -827,7 +819,6 @@ impl App {
         if second {
             let apps = self.poll.apps;
             self.poll.slow(&mut self.world, self.mtm, now);
-            self.world.can_move_windows &= self.cfg.surf;
             self.yard.settle(&mut self.world, self.cfg.scale);
             if apps != self.poll.apps {
                 self.pet.app_event(self.poll.apps > apps);
@@ -837,11 +828,11 @@ impl App {
                 }
             }
             self.help(now);
-            self.pet.character.observe(now, &self.world, self.surf.is_some());
-            if now - self.worded >= 60.0 {
-                self.worded = now;
-                self.refresh_character();
+            self.pet.character.observe(now, &self.world);
+            if self.prefs_open() {
+                self.refresh_prefs();
             }
+            self.shoot_prefs();
         }
         for i in inputs {
             match i {
@@ -862,7 +853,6 @@ impl App {
         self.guests.poll(now, &mut self.pet, self.hidden);
         self.guests_changed();
         if self.hidden || self.guests.away() {
-            self.surf = None;
             self.guest = None;
             self.body.show(false);
             self.ball.show(false);
@@ -888,7 +878,7 @@ impl App {
 
         // Poll windows more often only while they are probably being moved with the pet on top.
         let riding = matches!(self.pet.support, Some(Support::Window(_)));
-        let moving = self.surf.is_some() || (riding && buttons & 1 == 1);
+        let moving = riding && buttons & 1 == 1;
         let every = if moving { 0.0 } else if self.calm { 0.24 } else { 0.1 };
         if now - self.polled >= every {
             self.polled = now;
@@ -903,21 +893,7 @@ impl App {
         }
         self.listen(now);
         for e in std::mem::take(&mut self.pet.effects) {
-            match e {
-                Effect::SurfOffset(id, dx) => {
-                    if self.surf.as_ref().is_none_or(|s| s.id != id) {
-                        self.surf = self.world.window(id).and_then(|w| Surf::start(&w));
-                    }
-                    match &mut self.surf {
-                        // The user has grabbed the mouse, so stay out of the way.
-                        Some(_) if buttons != 0 => self.pet.dur = 0.0,
-                        Some(s) => s.offset(dx),
-                        None => self.pet.dur = 0.0,
-                    }
-                }
-                Effect::SurfEnd => self.surf = None,
-                Effect::Home(e) => self.yard.apply(e, &mut self.world, self.cfg.scale),
-            }
+            self.yard.apply(e, &mut self.world, self.cfg.scale);
         }
         if self.log && self.logged != Some(self.pet.act) {
             self.logged = Some(self.pet.act);
