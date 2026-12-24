@@ -3,11 +3,13 @@
 mod places;
 
 use crate::canvas::{Canvas, Rgba, color, rgb};
+use crate::bits::Bit;
 use crate::character;
 use crate::pet::{Accessory, Act, Costume, Kind, Pet};
 use crate::world::World;
 use std::f64::consts::{PI, TAU};
 
+mod bits;
 pub mod extras;
 pub mod yard;
 
@@ -100,6 +102,10 @@ pub fn draw(c: &mut Canvas, p: &Pet, w: &World) {
         c.pivot = 8;
         let k = ((t / 0.8 * 4.0) as i32).clamp(0, 4) as u8;
         c.rot = if c.flip { k % 4 } else { (4 - k % 4) % 4 };
+    }
+    if p.act == Act::Bit(Bit::Handstand) && t > 0.4 && t < 4.6 {
+        c.pivot = 10;
+        c.rot = 2;
     }
     if p.act == Act::Fall && p.vx.abs() > 420.0 {
         c.pivot = 8;
@@ -383,6 +389,7 @@ fn pose(p: &Pet, w: &World, t: f64, clock: f64) -> Pose {
             o.eyes = Eyes::Focus;
         }
         Act::Place(pl) => places::pose(&mut o, pl, t),
+        Act::Bit(b) => bits::pose(b, &mut o, t),
         Act::Build | Act::Plant | Act::Water | Act::Show | Act::Home => yard::pose(p.act, &mut o, t),
         Act::Brew | Act::Serve | Act::Unbox | Act::Grumble | Act::Pat | Act::Stretch => extras::pose(p.act, &mut o, t),
     }
@@ -539,6 +546,7 @@ fn back(c: &mut Canvas, p: &Pet, o: &Pose, t: f64, clock: f64) {
             );
         }
         Act::Place(pl) => places::back(c, pl, o, t),
+        Act::Bit(b) => bits::back(c, b, o, t),
         Act::Snowman => {
             let u = 15;
             if t > 0.8 {
@@ -886,6 +894,7 @@ fn front(c: &mut Canvas, p: &Pet, o: &Pose, t: f64) {
     let (hu, hv) = o.hand(true);
     match p.act {
         Act::Place(pl) => places::front(c, pl, o, t),
+        Act::Bit(b) => bits::front(c, b, o, t),
         Act::Laptop => {
             c.rect(-9, 0, 18, 1, 'S');
             c.rect(-8, 1, 16, 8, 's');

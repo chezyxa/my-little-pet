@@ -2,6 +2,7 @@
 
 use crate::aide::Aide;
 use crate::art;
+use crate::bits;
 use crate::canvas::Canvas;
 use crate::character::{self, Character};
 use crate::config::{self, Config};
@@ -266,6 +267,9 @@ mod tag {
     pub const COSTUME: isize = 100;
     pub const ACCESSORY: isize = 200;
     pub const TRICK: isize = 300;
+    pub const SURPRISE: isize = 350;
+    /// Little scenes from `bits::MENU`.
+    pub const BIT: isize = 351;
     pub const SIZE: isize = 400;
     pub const SIZE_END: isize = 420;
     pub const TRAIT: isize = 520;
@@ -314,6 +318,8 @@ struct App {
     held: Option<(Who, f64, f64, f64)>,
     ball_prev: (f64, f64),
     log: bool,
+    /// `PET_DEMO=2`: play every little scene in turn, two seconds each at most.
+    demo: Option<(usize, f64)>,
     logged: Option<Act>,
     /// When the character wording in the menu was last updated.
     worded: f64,
@@ -357,6 +363,11 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     let m = sub("Ask to");
     for (i, t) in Trick::ALL.iter().enumerate() {
         item(&m, t.label(), tag::TRICK + i as isize);
+    }
+    line(&m);
+    item(&m, "Surprise me", tag::SURPRISE);
+    for (i, b) in bits::MENU.iter().enumerate() {
+        item(&m, b.label(), tag::BIT + i as isize);
     }
     let named = |t: isize| {
         if let Some(i) = menu.itemArray().lastObject() {
@@ -439,19 +450,32 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     (menu, items.into_inner())
 }
 
-fn status_icon() -> Option<Retained<NSImage>> {
+/// The pet's silhouette with cut-out eyes. macOS tints a template image itself: for a light bar,
+/// a dark one, or an open menu.
+fn icon_pixels() -> (i32, i32, Vec<crate::canvas::Rgba>) {
     let mut c = art::pet_canvas();
     sheet::portrait(&mut c, Costume::None);
+    let eye = crate::canvas::color('k');
     let (w, h, z) = (26, 18, 2);
     let mut px = Vec::with_capacity((w * h * z * z) as usize);
     for y in 0..h * z {
         for x in 0..w * z {
             let (sx, sy) = (art::W / 2 - w / 2 + x / z, art::H - art::FEET_FROM_BOTTOM - h + 1 + y / z);
-            px.push(c.px[(sy * art::W + sx) as usize]);
+            let q = c.px[(sy * art::W + sx) as usize];
+            // Only alpha matters; the translucent outline would blur the shape.
+            px.push(if q[3] == 255 && Some(q) != eye { [0, 0, 0, 255] } else { [0; 4] });
         }
     }
-    let img = Image::new(&px, w * z, h * z)?;
-    Some(NSImage::initWithCGImage_size(NSImage::alloc(), unsafe { img.0.as_ref() }, NSSize::new(w as f64, h as f64)))
+    (w * z, h * z, px)
+}
+
+fn status_icon() -> Option<Retained<NSImage>> {
+    let (w, h, px) = icon_pixels();
+    let img = Image::new(&px, w, h)?;
+    let size = NSSize::new(w as f64 / 2.0, h as f64 / 2.0);
+    let icon = NSImage::initWithCGImage_size(NSImage::alloc(), unsafe { img.0.as_ref() }, size);
+    icon.setTemplate(true);
+    Some(icon)
 }
 
 impl App {
@@ -512,6 +536,7 @@ impl App {
             held: None,
             ball_prev: (0.0, 0.0),
             log: std::env::var_os("PET_LOG").is_some(),
+            demo: std::env::var("PET_DEMO").ok().map(|s| (0, s.parse().unwrap_or(f64::INFINITY))),
             logged: None,
             worded: 0.0,
             cfg,
@@ -675,7 +700,16 @@ impl App {
                 }
             }
             skins_menu::FIRST..skins_menu::END => self.skin_command(t),
-            tag::TRICK..tag::SIZE => {
+            tag::SURPRISE..tag::SIZE => {
+                if self.pet.support.is_some() {
+                    self.pet.character.played();
+                    match bits::MENU.get((t - tag::BIT) as usize) {
+                        Some(b) if t >= tag::BIT => self.pet.show_bit(*b, &self.world),
+                        _ => self.pet.play_bit(&self.world),
+                    }
+                }
+            }
+            tag::TRICK..tag::SURPRISE => {
                 if let Some(k) = Trick::ALL.get((t - tag::TRICK) as usize) {
                     self.pet.character.played();
                     self.pet.trick(*k, &self.world);
@@ -762,6 +796,7 @@ impl App {
         let (cx, cy) = self.world.cursor;
         let p = &self.pet;
         let still = p.act.grounded() && !matches!(p.act, Act::Walk | Act::Run | Act::Skate | Act::Surf | Act::Kick);
+        let still = still && !matches!(p.act, Act::Bit(b) if b.drift(0.5) != 0.0);
         let near = (cx - p.x).hypot(cy - p.y) < 120.0 && self.world.idle < 2.0;
         let riding = matches!(p.support, Some(Support::Window(_))) && NSEvent::pressedMouseButtons() != 0;
         let busy = self.held.is_some() || p.ball.active || near || riding || self.guests.lively();
@@ -862,6 +897,7 @@ impl App {
         }
 
         if !self.guests.frame(now, dt, &mut self.pet, &mut self.world) {
+            self.demo();
             self.pet.update(&self.world, dt);
             self.react();
         }
@@ -888,6 +924,16 @@ impl App {
             println!("{now:7.1} {:?} x={:.0} y={:.0} {:?} {:?}", self.pet.act, self.pet.x, self.pet.y, self.pet.support, self.pet.costume);
         }
         self.render();
+    }
+
+    fn demo(&mut self) {
+        let Some((n, secs)) = &mut self.demo else { return };
+        let playing = matches!(self.pet.act, Act::Bit(_)) && self.pet.t < *secs;
+        if !playing && self.pet.support.is_some() && self.pet.act != Act::Held {
+            let b = bits::Bit::ALL[*n % bits::Bit::ALL.len()];
+            *n += 1;
+            self.pet.show_bit(b, &self.world);
+        }
     }
 
     fn release(&mut self, now: f64) {
@@ -1028,4 +1074,20 @@ pub fn run() {
     // Common modes: the pet does not freeze while a menu is open.
     unsafe { NSRunLoop::currentRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
     ns.run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_icon_is_a_two_tone_silhouette_with_eyes() {
+        let (w, h, px) = icon_pixels();
+        assert!(px.iter().all(|p| *p == [0, 0, 0, 255] || *p == [0; 4]));
+        let row = |y: i32| (0..w).map(|x| if px[(y * w + x) as usize][3] > 0 { '#' } else { '.' }).collect::<String>();
+        let art: Vec<_> = (0..h).step_by(2).map(row).collect();
+        println!("{}", art.join("\n"));
+        // Somewhere two holes are surrounded by the body.
+        assert!(art.iter().any(|r| r.trim_matches('.').split('#').filter(|s| !s.is_empty()).count() == 2));
+    }
 }

@@ -1,5 +1,6 @@
 //! The pet's brain and physics. This module knows nothing about macOS: world in, state and effects out.
 
+use crate::bits::{self, Bit};
 use crate::places::{self, Place};
 use crate::character::{Character, Whim};
 use crate::skins::Skin;
@@ -174,6 +175,8 @@ pub enum Act {
     Pat,
     /// Yawns and stretches.
     Stretch,
+    /// One of the little scenes.
+    Bit(Bit),
 }
 
 impl Act {
@@ -308,6 +311,8 @@ pub struct Pet {
     /// There is a sign on its back.
     pub sign: bool,
     season_in: f64,
+    /// Little scenes played lately, oldest first.
+    recent: Vec<Bit>,
 }
 
 impl Pet {
@@ -364,6 +369,7 @@ impl Pet {
             phones: 0.0,
             sign: false,
             season_in: 3.0,
+            recent: vec![],
         }
     }
 
@@ -856,6 +862,7 @@ impl Pet {
             Magnify,
             Nap,
             Snail,
+            Scene,
             Play(Trick),
         }
         use Plan::*;
@@ -881,10 +888,11 @@ impl Pet {
             (if w.idle < 3.0 { 1.3 } else { 0.0 }, Chase),
             (if on_dock { 1.4 } else { 0.0 }, Trash),
             (theme, Theme),
-            (if on_win && w.can_move_windows { 1.6 } else { 0.0 }, Surf),
+            (if on_win && w.can_move_windows { 3.0 } else { 0.0 }, Surf),
             (0.3 + 3.0 * is(Costume::Detective), Magnify),
             (ch.nap(w.hour, self.energy), Nap),
             (if w.nest.snail.is_some() && seg.on == Support::Floor { 1.2 } else { 0.0 }, Snail),
+            (5.0, Scene),
             (0.7 + 2.0 * is(Costume::Party), Play(Trick::Dance)),
             (0.6 + 2.0 * is(Costume::Ninja), Play(Trick::Flip)),
             (0.7 + 1.0 * is(Costume::Cowboy), Play(Trick::Guitar)),
@@ -958,6 +966,7 @@ impl Pet {
                     self.set(Act::Idle, 1.0);
                 }
             }
+            Scene => self.play_bit(w),
             Nap if self.go_home(w) => {}
             Nap => {
                 let d = self.rng.range(25.0, 50.0);
@@ -1170,6 +1179,15 @@ impl Pet {
                 }
                 self.facing = d.signum();
                 self.x += self.facing * step;
+            }
+            Act::Bit(b) => {
+                let v = b.drift(self.t) * self.scale * self.facing;
+                if v != 0.0 {
+                    let pad = 14.0 * self.scale;
+                    let (l, r) = (seg.x0 + pad, (seg.x1 - pad).max(seg.x0 + pad));
+                    // Already past the edge: do not jerk back.
+                    self.x = (self.x + v * dt).clamp(l.min(self.x), r.max(self.x));
+                }
             }
             Act::Surf => {
                 if let Some(Support::Window(id)) = self.support {
@@ -1522,6 +1540,13 @@ impl Pet {
                 0.15
             }
             Act::Build | Act::Water | Act::Show | Act::Home => self.chore_particles(w, r),
+            Act::Bit(b) => {
+                let (wait, bits) = b.emit(self.t, &mut self.rng);
+                for (kind, u, v, vx, vy, life) in bits {
+                    self.at(kind, u, v, vx, vy, life);
+                }
+                wait
+            }
             Act::Brew | Act::Serve | Act::Unbox | Act::Grumble | Act::Pat => self.extra_particles(r),
             Act::Dizzy => {
                 self.at(Kind::Star, r * 10.0, 20.0, r * 10.0, -6.0, 0.6);
@@ -1574,7 +1599,7 @@ mod tests {
     #[test]
     fn long_life_stays_on_screen_and_is_varied() {
         let mut seen = HashSet::new();
-        for seed in 1..=8u64 {
+        for seed in 1..=24u64 {
             let mut w = desktop();
             let mut p = Pet::new(800.0, 200.0, 3.0, seed * 7919);
             let mut airborne = 0.0;

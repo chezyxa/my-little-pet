@@ -49,6 +49,39 @@ pub fn icon(path: &str, costume: Costume) -> std::io::Result<()> {
     bmp(path, n * z, n * z, &out)
 }
 
+/// All little scenes at four moments each, one scene per half row.
+pub fn bits(path: &str) -> std::io::Result<()> {
+    use crate::bits::Bit;
+    let (n, cw, ch) = (4, 100, 96);
+    let (w, h) = (2 * n * cw, (Bit::ALL.len() as i32 + 1) / 2 * ch);
+    let mut out = vec![[0u8; 4]; (w * h) as usize];
+    let world = World { idle: 100.0, hour: 12, month: 7, ..Default::default() };
+    for (i, &b) in Bit::ALL.iter().enumerate() {
+        for k in 0..n {
+            let mut p = Pet::new(500.0, 500.0, 3.0, 5);
+            (p.act, p.dur, p.support) = (Act::Bit(b), 99.0, Some(Support::Floor));
+            let t = b.secs() * [0.12, 0.38, 0.62, 0.88][k as usize];
+            for f in 0..(t * 60.0) as i32 {
+                p.t = f as f64 / 60.0;
+                p.tick_particles(&world, 1.0 / 60.0);
+            }
+            (p.t, p.clock) = (t, t);
+            let mut c = art::pet_canvas();
+            art::draw(&mut c, &p, &world);
+            let (cx, cy) = ((i as i32 % 2 * n + k) * cw, i as i32 / 2 * ch);
+            for y in 0..ch {
+                for x in 0..cw {
+                    let s = c.px[((y + 6) * art::W + x + 2) as usize];
+                    let bg = (if k % 2 == 0 { 70 } else { 215 }) * (255 - s[3] as i32) / 255;
+                    let mix = |v: u8| (v as i32 + bg).min(255) as u8;
+                    out[((cy + y) * w + cx + x) as usize] = [mix(s[0]), mix(s[1]), mix(s[2]), 255];
+                }
+            }
+        }
+    }
+    bmp(path, w, h, &out)
+}
+
 pub fn write(path: &str) -> std::io::Result<()> {
     let mut cells: Vec<(Act, f64, Costume, Accessory, bool)> = vec![];
     for c in Costume::ALL {

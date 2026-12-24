@@ -95,6 +95,27 @@ impl Pet {
         true
     }
 
+    /// Play a little scene that suits the moment.
+    pub fn play_bit(&mut self, w: &World) {
+        let mut rng = Rng::new((self.rng.f() * 1e15) as u64 + 1);
+        match bits::pick(self, w, &self.recent, &mut rng) {
+            Some(b) => self.show_bit(b, w),
+            None => self.set(Act::Idle, 1.0),
+        }
+    }
+
+    pub fn show_bit(&mut self, b: Bit, w: &World) {
+        let Some(seg) = self.seg(w) else { return };
+        if self.recent.len() >= bits::MEMORY {
+            self.recent.remove(0);
+        }
+        self.recent.push(b);
+        // Props stand in front, so face the roomier side; a moonwalk goes the other way.
+        let roomy = if seg.x1 - self.x > self.x - seg.x0 { 1.0 } else { -1.0 };
+        self.facing = if b.drift(0.5) < 0.0 { -roomy } else { roomy };
+        self.set(Act::Bit(b), b.secs());
+    }
+
     /// Put the kettle on.
     pub fn brew(&mut self) {
         if self.support.is_some() {
@@ -292,5 +313,51 @@ mod tests {
         assert!(p.visit_snail(seg, &w));
         run(&mut p, &w, 6.0);
         assert!(p.act == Act::Pat && p.facing > 0.0 && p.x < 1500.0, "{:?} {}", p.act, p.x);
+    }
+
+    #[test]
+    fn little_scenes_are_frequent_varied_and_do_not_repeat() {
+        let mut seen = std::collections::HashSet::new();
+        for (month, hour) in [(1, 9), (4, 13), (7, 16), (10, 23)] {
+            let w = World { month, hour, day: 5, ..desktop(false) };
+            let mut p = Pet::new(700.0, 100.0, 3.0, month as u64);
+            let (mut last, mut order) = (Act::Idle, vec![]);
+            for _ in 0..(1500 * 30) {
+                p.update(&w, 1.0 / 30.0);
+                if let Act::Bit(b) = p.act {
+                    if last != p.act {
+                        order.push(b);
+                    }
+                }
+                last = p.act;
+            }
+            assert!(order.len() > 15, "{month}: {}", order.len());
+            for (i, b) in order.iter().enumerate() {
+                assert!(!order[i.saturating_sub(bits::MEMORY - 1)..i].contains(b), "{b:?} repeats");
+            }
+            seen.extend(order);
+        }
+        assert!(seen.len() > 35, "{}", seen.len());
+    }
+
+    #[test]
+    fn moving_scenes_stay_on_the_platform() {
+        let w = desktop(false);
+        for b in [Bit::Sled, Bit::Moonwalk, Bit::Vacuum] {
+            for x in [320.0, 700.0, 1080.0] {
+                let mut p = Pet::new(x, 400.0, 3.0, 2);
+                run(&mut p, &w, 6.0);
+                let Some(seg) = p.seg(&w) else { panic!("no support") };
+                let from = p.x;
+                p.show_bit(b, &w);
+                let mut far: f64 = 0.0;
+                for _ in 0..(b.secs() * 60.0) as i32 - 5 {
+                    p.update(&w, 1.0 / 60.0);
+                    assert!(p.act == Act::Bit(b) && p.x >= seg.x0 && p.x <= seg.x1, "{b:?} {}", p.x);
+                    far = far.max((p.x - from).abs());
+                }
+                assert!(far > 15.0, "{b:?} from {x}: {far}");
+            }
+        }
     }
 }

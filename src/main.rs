@@ -2,6 +2,7 @@ mod aide;
 mod app;
 mod art;
 mod autostart;
+mod bits;
 mod canvas;
 mod character;
 mod config;
@@ -25,6 +26,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let result = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("--sheet"), Some(path)) => sheet::write(path),
+        (Some("--bits"), Some(path)) => sheet::bits(path),
         (Some("--icon"), Some(path)) => sheet::icon(path, pet::Costume::None),
         (Some("--check" | "--preview"), _) => skins_cli::run(&args),
         _ => {

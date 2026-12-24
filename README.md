@@ -16,7 +16,8 @@ cd my-little-pet
 ```
 
 The pet's icon appears in the menu bar; right-clicking the pet opens the same menu.
-For debugging, `PET_LOG=1 cargo run` prints every change of action, and `cargo run -- --sheet sheet.bmp` draws a sprite sheet.
+For debugging, `PET_LOG=1 cargo run` prints every change of action, and `cargo run -- --sheet sheet.bmp` draws a sprite sheet (`--bits` draws the little scenes).
+`PET_DEMO=3 cargo run` plays every little scene in turn, three seconds each.
 
 ## Everyday features
 
@@ -27,6 +28,18 @@ For debugging, `PET_LOG=1 cargo run` prints every change of action, and `cargo r
 - Reacts to headphones, browser downloads and the Trash. The yard changes with the seasons, and finds unlock a lantern, a bench, a mailbox and a snail.
 
 The pet only learns the bare fact: the microphone is busy, sound goes to headphones, a download has finished, how many items are in the Trash. It never gets the sound itself or any file names.
+
+## Little scenes
+
+Besides its usual tricks, the pet has 50 little scenes and picks ones that suit the moment:
+
+- **time of day**: brushes its teeth and flips pancakes in the morning, stargazes and counts sheep at night;
+- **season**: sledding and a tree in winter, a kite in spring, a paddling pool in summer, a leaf pile in autumn;
+- **your Mac**: runs out of charge when the battery is low, cools off at a fan or puts out a fire under heavy load;
+- **app and costume**: drums on a music app's window, a rabbit from the hat for the wizard;
+- **just the mood**: yo-yo, dominoes, meditation, a robot dance.
+
+Scenes do not repeat until many others have played. **Ask to > Surprise me** picks one that fits right now, and a few favourites are in the same menu.
 
 ## Character
 
@@ -93,6 +106,7 @@ totals (hours and counts). It holds no activity log, app names or event times, a
 | `src/pet.rs` | behaviour, physics, particles; independent of macOS |
 | `src/pet/extras.rs`, `src/art/extras.rs` | activity level, reactions to Mac events, and their art |
 | `src/places.rs`, `src/art/places.rs` | which app counts as which place (mine, wave, stage, camp) and the art for those scenes |
+| `src/bits.rs`, `src/art/bits.rs` | the 50 little scenes: when each one fits, and their art |
 | `src/character.rs` | character that grows out of the owner's habits |
 | `src/world.rs` | screens, the Dock and visible window edges as platforms |
 | `src/art.rs` | body, poses, costumes, accessories, props |
