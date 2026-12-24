@@ -8,8 +8,9 @@ use crate::world::{Dock, Rect, Win, World};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, msg_send};
-use objc2_app_kit::{NSApplicationActivationPolicy, NSEvent, NSScreen, NSWorkspace};
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSUserDefaults, ns_string};
+use objc2_app_kit::{NSApplicationActivationPolicy, NSEvent, NSRunningApplication, NSScreen, NSWorkspace};
+use objc2_foundation::{NSArray, NSBundle, NSDictionary, NSNumber, NSString, NSUserDefaults, ns_string};
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::null;
 
@@ -120,6 +121,8 @@ pub struct Poller {
     keys: u32,
     key_log: Vec<(f64, u32)>,
     own_pid: i32,
+    /// Whether each running app is a game; asked once per app.
+    games: HashMap<i32, bool>,
     /// A full-screen app on the pet's screen.
     fullscreens: Vec<Rect>,
 }
@@ -208,11 +211,15 @@ impl Poller {
             w.music = front.is_some_and(|b| {
                 b == "com.apple.Music" || b == "com.spotify.client" || b == "ru.yandex.desktop.music"
             });
-            self.apps = ws
-                .runningApplications()
-                .iter()
-                .filter(|a| a.activationPolicy() == NSApplicationActivationPolicy::Regular)
-                .count();
+            let running = ws.runningApplications();
+            let regular = running.iter().filter(|a| a.activationPolicy() == NSApplicationActivationPolicy::Regular);
+            let old = std::mem::take(&mut self.games);
+            for a in regular {
+                let pid = a.processIdentifier();
+                self.games.insert(pid, old.get(&pid).copied().unwrap_or_else(|| is_game(&a)));
+            }
+            self.apps = self.games.len();
+            w.gaming = self.games.values().any(|g| *g);
             battery(w);
         });
         let mut load = [0f64; 1];
@@ -262,6 +269,18 @@ impl Poller {
             break;
         }
     }
+}
+
+/// Only the identifier and the category from the app's own Info.plist are read.
+fn is_game(a: &NSRunningApplication) -> bool {
+    let id = a.bundleIdentifier().map(|s| s.to_string()).unwrap_or_default();
+    let category = a
+        .bundleURL()
+        .and_then(|u| NSBundle::bundleWithURL(&u))
+        .and_then(|b| b.objectForInfoDictionaryKey(ns_string!("LSApplicationCategoryType")))
+        .and_then(|v| v.downcast_ref::<NSString>().map(|s| s.to_string()))
+        .unwrap_or_default();
+    crate::bits::is_game(&id, &category)
 }
 
 fn bundle_id(pid: i32) -> Option<String> {

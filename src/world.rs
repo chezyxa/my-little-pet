@@ -71,6 +71,8 @@ pub struct World {
     pub idle: f64,
     pub typing: bool,
     pub music: bool,
+    /// A game or a game launcher is running.
+    pub gaming: bool,
     pub battery: Option<f64>,
     pub charging: bool,
     pub load: f64,

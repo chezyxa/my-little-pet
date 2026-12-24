@@ -1,4 +1,4 @@
-//! House and flower windows, the Collection menu.
+//! House and flower windows, pictures of the finds.
 
 use super::*;
 use crate::art::yard::{self as art, HouseLook, PorchLook};
@@ -19,51 +19,38 @@ pub struct Yard {
     house_look: Option<HouseLook>,
     flower_look: Option<FlowerLook>,
     scale: f64,
-    /// The "Found N of M" line, what comes next, then the finds in order.
-    items: Vec<Retained<NSMenuItem>>,
 }
 
 pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-fn icon(i: usize) -> Option<Retained<NSImage>> {
+/// A find's picture; one not found yet is only a grey shape.
+pub fn icon(i: usize, known: bool) -> Option<Retained<NSImage>> {
     const N: i32 = 11;
     let a = finds::ALL[i].art;
     let mut c = Canvas::new(N, N, N / 2, N - 1);
     c.sprite(-(a[0].len() as i32) / 2, 0, a);
-    c.outline();
-    let z = 3;
+    if known {
+        c.outline();
+    } else {
+        // Half-transparent grey reads on both light and dark windows.
+        c.px.iter_mut().filter(|p| p[3] > 0).for_each(|p| *p = [55, 55, 60, 110]);
+    }
+    let z = 6;
     let px: Vec<_> = (0..N * z * N * z).map(|k| c.px[(k / (N * z) / z * N + k % (N * z) / z) as usize]).collect();
     let img = Image::new(&px, N * z, N * z)?;
-    Some(NSImage::initWithCGImage_size(NSImage::alloc(), unsafe { img.0.as_ref() }, NSSize::new(16.5, 16.5)))
+    Some(NSImage::initWithCGImage_size(NSImage::alloc(), unsafe { img.0.as_ref() }, NSSize::new(33.0, 33.0)))
 }
 
 impl Yard {
-    pub fn new(mtm: MainThreadMarker, menu: &NSMenu, scale: f64) -> Yard {
+    pub fn new(mtm: MainThreadMarker, scale: f64) -> Yard {
         let overlay = |canvas| {
             let o = Overlay::new(mtm, Who::Pet, canvas);
             // Above the Dock but behind the pet. These windows never catch the mouse.
             o.win.setLevel(21);
             o
         };
-        let sub = NSMenu::new(mtm);
-        sub.setAutoenablesItems(false);
-        let items: Vec<_> = (0..=finds::ALL.len() + 1)
-            .map(|i| {
-                let it = NSMenuItem::new(mtm);
-                it.setEnabled(false);
-                sub.addItem(&it);
-                if i == 1 {
-                    sub.addItem(&NSMenuItem::separatorItem(mtm));
-                }
-                it
-            })
-            .collect();
-        let root = NSMenuItem::new(mtm);
-        root.setTitle(ns_string!("Collection"));
-        root.setSubmenu(Some(&sub));
-        menu.insertItem_atIndex(&root, 3.min(menu.numberOfItems()));
         let mut y = Yard {
             home: Home::load(config::dir().join("home.txt")),
             house: overlay(art::house_canvas()),
@@ -77,33 +64,21 @@ impl Yard {
             house_look: None,
             flower_look: None,
             scale,
-            items,
         };
         // The snail crawls in front of the house.
         y.snail_win.win.setLevel(22);
         y.resize(scale);
-        for i in 0..finds::ALL.len() {
-            y.list(i);
-        }
         y
     }
 
-    /// Update a find's line and the total.
-    fn list(&self, i: usize) {
-        let total = format!("Found {} of {}", self.home.distinct(), finds::ALL.len());
-        self.items[0].setTitle(&NSString::from_str(&total));
-        let next = home::PORCH.iter().find(|p| p.1 > self.home.distinct());
-        self.items[1].setTitle(&NSString::from_str(&match next {
-            Some((what, n)) => format!("Next at the finished house: {what} (different finds needed: {n})"),
-            None => "Everything for the yard is unlocked".into(),
-        }));
-        let (f, n, it) = (&finds::ALL[i], self.home.count(i), &self.items[i + 2]);
-        let title = if n > 0 { format!("{} ×{n} — {}", f.name, f.rarity.label()) } else { "???".into() };
-        it.setTitle(&NSString::from_str(&title));
-        it.setEnabled(n > 0);
-        if n == 1 || it.image().is_none() && n > 0 {
-            it.setImage(icon(i).as_deref());
-        }
+    /// How many times this find has turned up.
+    pub fn count(&self, i: usize) -> u32 {
+        self.home.count(i)
+    }
+
+    /// How many different finds there are.
+    pub fn distinct(&self) -> usize {
+        self.home.distinct()
     }
 
     pub fn resize(&mut self, scale: f64) {
@@ -125,9 +100,6 @@ impl Yard {
     pub fn apply(&mut self, e: Event, w: &mut World, scale: f64) {
         self.home.apply(e, unix_now());
         self.home.save();
-        if let Event::Found(i) = e {
-            self.list(i);
-        }
         self.settle(w, scale);
     }
 

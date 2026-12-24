@@ -1,7 +1,7 @@
-//! Art for the fifty little scenes from `bits.rs`.
+//! Art for the little scenes from `bits.rs`; the ones about games are in `art/games.rs`.
 //! Props stay inside the pet's canvas: u within ±48, v from −24 to 70.
 
-use super::{Eyes, Pose, sq, wave};
+use super::{Eyes, Pose, games, sq, wave};
 use crate::bits::Bit;
 use crate::canvas::Canvas;
 use std::f64::consts::{PI, TAU};
@@ -294,6 +294,7 @@ pub(super) fn pose(b: Bit, o: &mut Pose, t: f64) {
                 o.eyes = Sleepy;
             }
         }
+        _ => games::pose(b, o, t),
     }
 }
 
@@ -362,7 +363,7 @@ pub(super) fn back(c: &mut Canvas, b: Bit, o: &Pose, t: f64) {
                 c.line(a, 13, d, 0, 'N');
             }
         }
-        _ => {}
+        _ => games::back(c, b, o, t),
     }
 }
 
@@ -897,7 +898,7 @@ pub(super) fn front(c: &mut Canvas, b: Bit, o: &Pose, t: f64) {
             c.sprite(3, base + 1, &["wwww", "wsww", "wwww"]);
             c.rect(7, base + 1, 3, 3, 'q');
         }
-        _ => {}
+        _ => games::front(c, b, o, t),
     }
 }
 

@@ -1,5 +1,6 @@
-//! Fifty little scenes the pet plays by itself, and what each one is tied to:
+//! Little scenes the pet plays by itself, and what each one is tied to:
 //! time of day, season, the app underfoot, the state of the Mac, costume or just the mood.
+//! The last group nods to popular games: familiar mechanics, but no characters, logos or names.
 //! Only the table and the particles are here; the art is in `art/bits.rs`.
 
 use crate::home::{Season, festive};
@@ -70,12 +71,45 @@ bits! {
     Moonwalk "Moonwalk" 4.0,
     Selfie "Take a selfie" 6.0,
     Sneeze "Sneeze" 3.0,
+    PunchTree "Punch a tree" 8.0,
+    Hiss "Something hisses" 7.0,
+    Obby "Obstacle course" 8.4,
+    QuickFort "Build a fort in a blink" 8.0,
+    SupplyDrop "Supply drop" 9.0,
+    Defuse "Defuse the box" 9.0,
+    LootSpin "Open a loot case" 8.0,
+    BigButton "Press the big button" 7.0,
+    FallingBlocks "Falling blocks" 9.0,
+    DotChase "Chase the dots" 8.0,
+    CoinBlock "Bump the block" 6.0,
+    Capsule "Throw a capsule" 8.0,
+    Chest "Open a chest" 7.0,
+    Portals "Two portals" 8.0,
+    SnakeGame "Snake on a handheld" 8.0,
+    CactusRun "Run past the cacti" 9.6,
+    Bonfire "Rest at a bonfire" 9.0,
+    LevelUp "Level up" 7.0,
 }
 
 /// The ones worth asking for by hand.
 pub const MENU: [Bit; 9] = [
     Bit::Telescope, Bit::Drums, Bit::Sax, Bit::YoYo, Bit::Rabbit, Bit::Meditate, Bit::Robot, Bit::Moonwalk, Bit::Popcorn,
 ];
+
+/// The ones that nod to games; they have a submenu of their own.
+pub const GAMES: [Bit; 18] = [
+    Bit::PunchTree, Bit::Hiss, Bit::Obby, Bit::QuickFort, Bit::SupplyDrop, Bit::Defuse, Bit::LootSpin, Bit::BigButton, Bit::FallingBlocks,
+    Bit::DotChase, Bit::CoinBlock, Bit::Capsule, Bit::Chest, Bit::Portals, Bit::SnakeGame, Bit::CactusRun, Bit::Bonfire, Bit::LevelUp,
+];
+
+/// Whether an app is a game or a game launcher, by its identifier and App Store category.
+pub fn is_game(bundle: &str, category: &str) -> bool {
+    const LAUNCHERS: [&str; 9] = [
+        "com.mojang", "com.roblox", "com.valvesoftware", "com.epicgames", "com.riotgames", "com.blizzard", "net.battle", "com.gog", "org.prismlauncher",
+    ];
+    let b = bundle.to_lowercase();
+    category.ends_with("games") || LAUNCHERS.iter().any(|k| b.strip_prefix(k).is_some_and(|r| r.is_empty() || r.starts_with('.')))
+}
 
 /// How many recent ones are not repeated.
 pub const MEMORY: usize = 14;
@@ -143,6 +177,14 @@ impl Bit {
             Moonwalk => 0.7 + on(w.music, 3.0),
             Selfie => 0.6 + on(at(Place::Studio), 1.5),
             Sneeze => 0.4 + on(is(Season::Spring) || is(Season::Winter), 0.6),
+            // Mostly while a game is running, sometimes just out of the blue.
+            _ => 0.3
+                + on(w.gaming, 3.0)
+                + on(self == FallingBlocks && at(Place::Build), 1.0)
+                + on(self == PunchTree && at(Place::Mine), 1.0)
+                + on(self == CactusRun && at(Place::Wave), 1.0)
+                + on(self == Chest && wears(Costume::Pirate), 2.0)
+                + on(self == Bonfire && (wears(Costume::Viking) || h(22, 4)), 0.8),
         }
     }
 
@@ -194,6 +236,26 @@ impl Bit {
             Moonwalk => one(0.4, Kind::Star, r * 12.0, 3.0, 0.0, -6.0, 0.6),
             Sneeze if (1.7..1.95).contains(&t) => one(0.02, Kind::Sweat, 8.0, 9.0, 110.0 + r * 40.0, r * 60.0, 0.5),
             Sneeze => (0.03, vec![]),
+            PunchTree if t < 4.8 => one(0.33, Kind::Dust, 16.0, 13.0, -30.0 + r * 20.0, -20.0, 0.4),
+            PunchTree if t < 5.1 => one(0.05, Kind::Leaf(c % 3), 19.0 + r * 6.0, 12.0, r * 60.0, -40.0, 0.8),
+            Hiss if t > 1.0 && t < 4.4 => one(0.12, Kind::Spark, 25.0, 13.0, r * 40.0, -40.0, 0.3),
+            Hiss if (4.4..4.8).contains(&t) => one(0.02, Kind::Confetti(c), 22.0, 6.0, r * 160.0, rng.range(-200.0, -60.0), 1.2),
+            Hiss => (0.05, vec![]),
+            Obby if t > 7.0 => one(0.08, Kind::Confetti(c), r * 14.0, 26.0, r * 60.0, -80.0, 1.0),
+            QuickFort if t < 3.4 => one(0.12, Kind::Dust, r * 22.0, 2.0, r * 50.0, -20.0, 0.4),
+            QuickFort => one(0.4, Kind::Note, r * 12.0, 22.0, r * 14.0, -22.0, 1.2),
+            SupplyDrop if (4.0..4.3).contains(&t) => one(0.03, Kind::Dust, 25.0 + r * 9.0, 1.0, r * 90.0, -14.0, 0.5),
+            SupplyDrop if t > 5.4 => one(0.15, Kind::Star, 25.0 + r * 10.0, 16.0, r * 20.0, -30.0, 0.8),
+            Defuse if t > 7.0 => one(0.12, Kind::Confetti(c), 24.0, 12.0, r * 90.0, -120.0, 1.0),
+            Defuse if t > 4.0 => one(0.4, Kind::Sweat, r * 6.0, 14.0, r * 30.0, -30.0, 0.6),
+            LootSpin if t > crate::art::STOP => one(0.07, Kind::Star, r * 26.0, 30.0 + rng.range(-8.0, 10.0), r * 40.0, -30.0, 0.8),
+            FallingBlocks if (5.0..5.3).contains(&t) => one(0.03, Kind::Star, 27.0 + r * 10.0, 5.0, r * 80.0, -40.0, 0.6),
+            CoinBlock if t < 4.0 => one(0.25, Kind::Spark, r * 6.0, 44.0, r * 40.0, -30.0, 0.4),
+            Capsule if (5.4..6.3).contains(&t) => one(0.08, Kind::Star, 29.0, 6.0, r * 70.0, -60.0, 0.7),
+            Capsule if t > 6.3 => one(0.5, Kind::Heart, 28.0 + r * 4.0, 12.0, r * 8.0, -20.0, 1.2),
+            Chest if t > 2.0 => one(0.15, Kind::Star, 24.0 + r * 8.0, 10.0, r * 14.0, -26.0, 0.8),
+            Bonfire => one(0.25, Kind::Spark, 25.0 + r * 4.0, 13.0, r * 20.0, -50.0, 0.7),
+            LevelUp if (3.4..5.6).contains(&t) => one(0.06, Kind::Star, r * 20.0, 4.0 + rng.range(0.0, 20.0), 0.0, -40.0, 0.8),
             _ => (0.3, vec![]),
         }
     }
@@ -211,9 +273,11 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn there_are_fifty_with_distinct_labels() {
-        assert_eq!(Bit::ALL.len(), 50);
-        assert_eq!(Bit::ALL.iter().map(|b| b.label()).collect::<HashSet<_>>().len(), 50);
+    fn there_are_sixty_eight_with_distinct_labels() {
+        assert_eq!(Bit::ALL.len(), 68);
+        // The submenu lists the whole last group.
+        assert_eq!(Bit::ALL[50..], GAMES);
+        assert_eq!(Bit::ALL.iter().map(|b| b.label()).collect::<HashSet<_>>().len(), 68);
     }
 
     #[test]
@@ -233,7 +297,23 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 50);
+        assert_eq!(seen.len(), 68);
+    }
+
+    #[test]
+    fn games_are_recognised_and_bring_game_scenes() {
+        assert!(is_game("com.roblox.RobloxPlayer", "") && is_game("com.valvesoftware.steam", "") && is_game("com.mojang.minecraftlauncher", ""));
+        assert!(is_game("some.studio.title", "public.app-category.puzzle-games") && is_game("x", "public.app-category.games"));
+        assert!(!is_game("com.apple.finder", "public.app-category.utilities") && !is_game("com.mojangles", "") && !is_game("", ""));
+        let mut p = Pet::new(0.0, 0.0, 3.0, 1);
+        p.support = Some(Support::Floor);
+        let share = |gaming| {
+            let w = World { month: 5, day: 5, hour: 15, gaming, ..Default::default() };
+            let sum = |v: &[Bit]| v.iter().map(|b| b.weight(&p, &w)).sum::<f64>();
+            sum(&GAMES) / sum(Bit::ALL)
+        };
+        assert!((0.1..0.4).contains(&share(false)), "{}", share(false));
+        assert!(share(true) > 0.7, "{}", share(true));
     }
 
     #[test]

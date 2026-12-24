@@ -142,15 +142,11 @@ impl App {
 
     /// Bring the tea as soon as the pet is home, visible and not being held.
     fn offer_tea(&mut self) {
-        let away = self.guest_info.status != Status::Home;
         if !self.aide.ready {
             return;
         }
-        if self.guests.away() {
-            self.guests.recall(self.last);
-        }
         let (cx, cy) = self.world.cursor;
-        if self.hidden || away || self.held.is_some() || self.poll.fullscreen_at(cx, cy) {
+        if self.hidden || self.held.is_some() || self.poll.fullscreen_at(cx, cy) {
             return;
         }
         self.aide.ready = false;
@@ -293,9 +289,7 @@ impl App {
             tag::TEA..tag::TEA_END => {
                 self.aide.tea_at = unix + TEA[(t - tag::TEA) as usize] as i64 * 60;
                 self.aide.ready = false;
-                if self.guest_info.status == Status::Home {
-                    self.pet.brew();
-                }
+                self.pet.brew();
             }
             tag::TEA_OFF => (self.aide.tea_at, self.aide.ready) = (0, false),
             tag::SOUNDS => self.cfg.sounds = !self.cfg.sounds,

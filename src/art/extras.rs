@@ -107,7 +107,8 @@ pub(super) fn cargo(c: &mut Canvas, o: &Pose) {
 /// Whether the sign suits this pose.
 pub fn sign_up(p: &Pet) -> bool {
     // Some scenes need the space above the head or turn the pet upside down.
-    let busy = matches!(p.act, Act::Bit(Bit::Kite | Bit::RainCloud | Bit::PaperPlane | Bit::Sheep | Bit::Handstand | Bit::Pogo | Bit::LowBattery));
+    let busy = matches!(p.act, Act::Bit(Bit::Kite | Bit::RainCloud | Bit::PaperPlane | Bit::Sheep | Bit::Handstand | Bit::Pogo | Bit::LowBattery))
+        || matches!(p.act, Act::Bit(b) if crate::bits::GAMES.contains(&b));
     p.support.is_some() && !busy && !matches!(p.act, Act::Flip | Act::Dizzy | Act::Skate | Act::Run) && !p.cargo
 }
 

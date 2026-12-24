@@ -4,6 +4,7 @@
 use super::*;
 use crate::aide;
 use crate::autostart::State;
+use crate::{finds, home};
 use crate::pet::Pep;
 use crate::skins::Skin;
 
@@ -165,7 +166,10 @@ pub struct Prefs {
     tea: Retained<NSTextField>,
     traits: Retained<NSTextField>,
     days: Retained<NSTextField>,
-    guests: Retained<NSTextField>,
+    /// The collection: picture, caption and the count they show.
+    finds: Vec<(Retained<NSImageView>, Retained<NSTextField>, Option<u32>)>,
+    found: Retained<NSTextField>,
+    gifts: Retained<NSTextField>,
 }
 
 impl Prefs {
@@ -245,15 +249,33 @@ impl Prefs {
         c.row(LEFT, &[("Start Over…", tag::FORGET_ASK)]);
 
         let mut v = page();
-        v.caption("Visits:");
-        v.check("Allow guests from the local network", tag::GUESTS, "Pets on two Macs in one network can visit each other.\nBoth need this turned on.");
-        v.y += 8.0;
-        v.caption("Now:");
-        let guests = v.text("", 1, false);
-        v.y += 6.0;
-        v.row(LEFT, &[("Go Visiting", tag::VISIT), ("Call Home", tag::RECALL), ("See the Guest Off", tag::SEE_OFF)]);
-        v.y += 6.0;
-        v.text("Traffic is neither encrypted nor signed, so turn guests on only in a network you trust. While this is off, the pet does not use the network at all.", 3, true);
+        v.y = 16.0;
+        let wide = |l: &NSTextField| {
+            let r = l.frame();
+            l.setFrame(rect(28.0, r.origin.y, W - 56.0, r.size.height));
+        };
+        let found = v.text("", 1, false);
+        wide(&found);
+        wide(&v.text("The pet brings these home from fishing and from digging in the Trash. It is only pretend: your files are never touched.", 2, true));
+        v.y += 4.0;
+        let (cw, ch) = ((W - 48.0) / COLUMNS as f64, 62.0);
+        let finds: Vec<_> = (0..finds::ALL.len())
+            .map(|i| {
+                let (x, y) = (24.0 + (i % COLUMNS) as f64 * cw, v.y + (i / COLUMNS) as f64 * ch);
+                let pic = NSImageView::initWithFrame(NSImageView::alloc(mtm), rect(x + (cw - 33.0) / 2.0, y, 33.0, 33.0));
+                let name = NSTextField::labelWithString(ns_string!(""), mtm);
+                name.setAlignment(NSTextAlignment::Center);
+                name.setFont(Some(&NSFont::systemFontOfSize(10.0)));
+                name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+                name.setFrame(rect(x, y + 36.0, cw, 15.0));
+                v.view.addSubview(&pic);
+                v.view.addSubview(&name);
+                (pic, name, None)
+            })
+            .collect();
+        v.y += finds.len().div_ceil(COLUMNS) as f64 * ch;
+        let gifts = v.text("", 2, true);
+        wide(&gifts);
 
         let mut a = page();
         if let Some(i) = thumb(Costume::None, Accessory::None, None) {
@@ -293,7 +315,7 @@ impl Prefs {
             ("Outfits", "tshirt", o),
             ("Focus", "cup.and.saucer", f),
             ("Character", "heart", c),
-            ("Guests", "person.2", v),
+            ("Collection", "shippingbox", v),
             ("About", "info.circle", a),
         ] {
             let title = NSString::from_str(title);
@@ -315,7 +337,7 @@ impl Prefs {
         win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
         win.setContentSize(NSSize::new(W, H));
         win.center();
-        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, guests }
+        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, finds, found, gifts }
     }
 
     /// Fills the wardrobe: costumes, costumes from files, accessories.
@@ -441,7 +463,6 @@ impl App {
         let unix = yard::unix_now();
         let left = self.aide.minutes(unix);
         let login = self.helper.login.unwrap_or(State::Unavailable);
-        let Info { on, online, .. } = self.guest_info;
         for b in &p.buttons {
             let t = b.tag();
             b.setState(if self.is_on(t) { NSControlStateValueOn } else { NSControlStateValueOff });
@@ -451,7 +472,6 @@ impl App {
                 tag::NOTE_OFF => b.setEnabled(!self.cfg.note.is_empty()),
                 tag::OPEN_LOGIN => b.setHidden(login != State::Waiting),
                 tag::LOGIN => b.setEnabled(login != State::Unavailable),
-                tag::VISIT | tag::RECALL | tag::SEE_OFF => b.setEnabled(on && online && self.can_visit(t)),
                 _ => {}
             }
         }
@@ -479,12 +499,32 @@ impl App {
         });
         set(&p.traits, &self.pet.character.lines().join("\n"));
         set(&p.days, &self.pet.character.together());
-        set(&p.guests, &self.guest_words());
+        let kinds = self.yard.distinct();
+        set(&p.found, &format!("Found {kinds} of {}", finds::ALL.len()));
+        let gifts: Vec<_> = home::PORCH.iter().map(|(what, n)| if kinds >= *n { format!("{what} ✓") } else { format!("{what} at {n}") }).collect();
+        set(&p.gifts, &format!("Different finds unlock things beside the finished house: {}.", gifts.join(", ")));
         if p.noted != self.cfg.note {
             set(&p.note, &self.cfg.note);
         }
         if let Some(p) = &mut self.prefs {
             p.noted.clone_from(&self.cfg.note);
+            for (i, (pic, name, shown)) in p.finds.iter_mut().enumerate() {
+                let n = self.yard.count(i);
+                if shown.replace(n) == Some(n) {
+                    continue;
+                }
+                let f = &finds::ALL[i];
+                pic.setImage(yard::icon(i, n > 0).as_deref());
+                set(name, &match n {
+                    0 => "???".into(),
+                    1 => f.name.to_string(),
+                    _ => format!("{} ×{n}", f.name),
+                });
+                let what = if n > 0 { f.name } else { "Not found yet" };
+                let tip = NSString::from_str(&format!("{what} ({})", f.rarity.label()));
+                pic.setToolTip(Some(&tip));
+                name.setToolTip(Some(&tip));
+            }
         }
     }
 

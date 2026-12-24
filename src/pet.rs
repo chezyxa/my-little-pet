@@ -388,6 +388,19 @@ impl Pet {
         self.act == Act::Climb && self.vy < -200.0
     }
 
+    /// Stay exactly here while the menu is open: finish the gesture, but start nothing new.
+    /// In the air the pet simply hangs until the menu closes.
+    pub fn stand_by(&mut self, dt: f64) {
+        self.clock += dt;
+        if self.support.is_none() {
+            return;
+        }
+        if matches!(self.act, Act::Walk | Act::Run | Act::Skate | Act::Hop | Act::Kick) {
+            self.set(Act::Idle, 1.0);
+        }
+        self.t = (self.t + dt).min((self.dur - 0.01).max(self.t));
+    }
+
     fn set(&mut self, act: Act, dur: f64) {
         if !matches!(act, Act::Walk | Act::Unbox) {
             self.cargo = false;
@@ -598,29 +611,6 @@ impl Pet {
         self.costume = Costume::None;
         self.accessory = a;
         self.skin = Some(s);
-    }
-
-    /// A guest does not build someone else's house or sleep in it.
-    pub fn no_chores(&mut self) {
-        self.chore.rest = f64::INFINITY;
-    }
-
-    // Direction from outside: scenes with a guest.
-
-    pub fn perform(&mut self, act: Act, dur: f64) {
-        self.set(act, dur);
-    }
-
-    pub fn stroll(&mut self, x: f64) {
-        self.go(x, true, Next::Decide);
-    }
-
-    pub fn leap(&mut self, x: f64, y: f64) {
-        self.jump_to(x, y);
-    }
-
-    pub fn hop_off(&mut self, x: f64) {
-        self.go(x, true, Next::HopOff);
     }
 
     pub fn throw_ball(&mut self, x: f64, y: f64) {
@@ -1566,6 +1556,35 @@ mod tests {
     }
 
     /// A long life with random events: never gets stuck, never flies away and tries everything.
+    #[test]
+    fn stands_still_while_the_menu_is_open() {
+        let w = desktop();
+        for seed in 1..=12u64 {
+            let mut p = Pet::new(800.0, 200.0, 3.0, seed * 7919);
+            // Whatever it was doing, on the ground or in the air.
+            for _ in 0..400 + seed * 211 {
+                p.update(&w, 1.0 / 60.0);
+            }
+            if seed % 3 == 0 && p.support.is_some() {
+                p.act = Act::Run;
+                p.target = p.x + 400.0;
+            }
+            let (x, y, on) = (p.x, p.y, p.support);
+            for _ in 0..60 * 30 {
+                p.stand_by(1.0 / 60.0);
+                assert_eq!((p.x, p.y, p.support), (x, y, on), "{:?}", p.act);
+                assert!(!matches!(p.act, Act::Walk | Act::Run));
+            }
+            // Afterwards life goes on.
+            let mut moved = false;
+            for _ in 0..60 * 240 {
+                p.update(&w, 1.0 / 60.0);
+                moved |= (p.x - x).abs() > 20.0;
+            }
+            assert!(moved, "seed {seed}: stuck in {:?}", p.act);
+        }
+    }
+
     #[test]
     fn long_life_stays_on_screen_and_is_varied() {
         let mut seen = HashSet::new();

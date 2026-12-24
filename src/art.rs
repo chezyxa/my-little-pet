@@ -10,6 +10,8 @@ use crate::world::World;
 use std::f64::consts::{PI, TAU};
 
 mod bits;
+mod games;
+pub use games::STOP;
 pub mod extras;
 pub mod yard;
 

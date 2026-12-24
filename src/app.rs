@@ -6,12 +6,10 @@ use crate::bits;
 use crate::canvas::Canvas;
 use crate::character::{self, Character};
 use crate::config::{self, Config};
-use crate::guests::Status;
 use crate::pet::{Accessory, Act, Costume, Pet, Trick};
 use crate::sheet;
 use crate::skins::{self, Library};
 use crate::skins_menu;
-use crate::stage::{Guests, Info};
 use crate::sys::{self, Poller};
 use crate::world::{Support, World};
 use block2::RcBlock;
@@ -50,6 +48,8 @@ thread_local! {
     // The queue decouples AppKit handlers from the main loop: a menu spins its own run loop.
     static INPUT: RefCell<Vec<Input>> = const { RefCell::new(Vec::new()) };
     static MENU: RefCell<Option<Retained<NSMenu>>> = const { RefCell::new(None) };
+    /// The menu is open right on the pet, which must not walk away from under it.
+    static MENU_ON_PET: Cell<bool> = const { Cell::new(false) };
     /// Sign text: the dialog opens outside the main loop.
     static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
 }
@@ -77,7 +77,10 @@ define_class!(
         #[unsafe(method(rightMouseDown:))]
         fn right_mouse_down(&self, e: &NSEvent) {
             if let Some(m) = MENU.with_borrow(|m| m.clone()) {
+                // Returns only after the menu has closed; the main loop keeps ticking meanwhile.
+                MENU_ON_PET.set(true);
                 NSMenu::popUpContextMenu_withEvent_forView(&m, e, self);
+                MENU_ON_PET.set(false);
             }
         }
         #[unsafe(method(acceptsFirstMouse:))]
@@ -294,16 +297,11 @@ mod tag {
     pub const SURPRISE: isize = 350;
     /// Little scenes from `bits::MENU`.
     pub const BIT: isize = 351;
+    /// The ones from `bits::GAMES`.
+    pub const GAME: isize = 370;
     pub const SIZE: isize = 400;
     pub const SIZE_END: isize = 420;
     pub const FORGET: isize = 539;
-    pub const GUESTS: isize = 540;
-    pub const VISIT: isize = 541;
-    pub const RECALL: isize = 542;
-    pub const SEE_OFF: isize = 543;
-    /// Submenu title and status line.
-    pub const GUESTS_MENU: isize = 544;
-    pub const GUESTS_INFO: isize = 545;
 }
 
 struct App {
@@ -317,12 +315,6 @@ struct App {
     yard: yard::Yard,
     aide: Aide,
     helper: helper::Helper,
-    guests: Guests,
-    guest: Option<Overlay>,
-    /// What the menu shows about guests.
-    guest_info: Info,
-    /// During a visit the system must not put the timer to sleep.
-    awake: Option<Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>>>,
     items: Vec<Retained<NSMenuItem>>,
     skins: Library,
     /// The settings window, once it has been opened.
@@ -389,6 +381,13 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     for (i, b) in bits::MENU.iter().enumerate() {
         item(&m, b.label(), tag::BIT + i as isize);
     }
+    let (games, list) = (NSMenuItem::new(mtm), NSMenu::new(mtm));
+    games.setTitle(ns_string!("Play a game"));
+    for (i, b) in bits::GAMES.iter().enumerate() {
+        item(&list, b.label(), tag::GAME + i as isize);
+    }
+    games.setSubmenu(Some(&list));
+    m.addItem(&games);
     let named = |t: isize| {
         if let Some(i) = menu.itemArray().lastObject() {
             i.setTag(t);
@@ -421,19 +420,6 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     for (i, a) in Accessory::ALL.iter().enumerate() {
         item(&m, a.label(), tag::ACCESSORY + i as isize);
     }
-    let m = sub("Guests");
-    // We set item availability ourselves.
-    m.setAutoenablesItems(false);
-    if let Some(i) = menu.itemArray().lastObject() {
-        i.setTag(tag::GUESTS_MENU);
-        items.borrow_mut().push(i);
-    }
-    item(&m, "", tag::GUESTS_INFO);
-    item(&m, "Go visiting", tag::VISIT);
-    item(&m, "Call home", tag::RECALL);
-    item(&m, "See the guest off", tag::SEE_OFF);
-    line(&m);
-    item(&m, "Allow guests from the local network", tag::GUESTS);
     line(&menu);
     item(&menu, "Settings…", tag::SETTINGS);
     if let Some(i) = items.borrow().last() {
@@ -497,11 +483,9 @@ impl App {
             b.setToolTip(Some(ns_string!("My little pet")));
         }
         status.setMenu(Some(&menu));
-        let yard = yard::Yard::new(mtm, &menu, cfg.scale);
+        let yard = yard::Yard::new(mtm, cfg.scale);
         MENU.set(Some(menu));
 
-        let mut guests = Guests::new();
-        guests.enable(cfg.guests, 0.0, &mut pet);
         let mut app = App {
             mtm,
             pet,
@@ -512,10 +496,6 @@ impl App {
             yard,
             aide: Aide::new(cfg.quiet_until, cfg.tea_at),
             helper: helper::Helper::new(),
-            guest_info: guests.info(),
-            guests,
-            guest: None,
-            awake: None,
             items,
             skins: Library::default(),
             prefs: None,
@@ -551,7 +531,6 @@ impl App {
             if t == tag::NOTE_OFF {
                 i.setHidden(self.cfg.note.is_empty());
             }
-            self.guest_item(i, t);
         }
         self.refresh_prefs();
     }
@@ -560,7 +539,6 @@ impl App {
     fn is_on(&self, t: isize) -> bool {
         match t {
             tag::AUTO => self.cfg.auto,
-            tag::GUESTS => self.cfg.guests,
             tag::HIDE => self.hidden,
             tag::COSTUME..tag::ACCESSORY => {
                 !self.cfg.auto && self.pet.skin.is_none() && Costume::ALL.get((t - tag::COSTUME) as usize) == Some(&self.cfg.costume)
@@ -577,98 +555,23 @@ impl App {
         }
     }
 
-    fn guest_item(&self, i: &NSMenuItem, t: isize) {
-        let status = self.guest_info.status;
-        let title = |s: &str| i.setTitle(&NSString::from_str(s));
-        match t {
-            tag::GUESTS_MENU => title(match status {
-                Status::Away => "Pet is away visiting",
-                Status::Hosting => "Pet has a guest",
-                _ => "Guests",
-            }),
-            tag::GUESTS_INFO => {
-                i.setEnabled(false);
-                title(&self.guest_words());
-            }
-            tag::VISIT | tag::RECALL | tag::SEE_OFF => i.setEnabled(self.can_visit(t)),
-            _ => {}
-        }
-    }
-
-    fn can_visit(&self, t: isize) -> bool {
-        let Info { online, peers, status, .. } = self.guest_info;
-        match t {
-            tag::VISIT => online && peers > 0 && status == Status::Home,
-            tag::RECALL => matches!(status, Status::Asking | Status::Leaving | Status::Away),
-            _ => status == Status::Hosting,
-        }
-    }
-
-    fn guest_words(&self) -> String {
-        let Info { on, online, peers, status } = self.guest_info;
-        match status {
-            _ if !on => "Guests are off".into(),
-            _ if !online => "Network unavailable".into(),
-            Status::Away => "Pet is away visiting".into(),
-            Status::Hosting => "Pet has a guest".into(),
-            Status::Asking => "Knocking on a neighbour's door…".into(),
-            Status::Leaving => "Getting ready to visit…".into(),
-            Status::Home if peers == 0 => "No one nearby".into(),
-            Status::Home => format!("Ready to host: {peers}"),
-        }
-    }
-
-    /// The menu and staying awake follow the visit.
-    fn guests_changed(&mut self) {
-        let info = self.guests.info();
-        if info == self.guest_info {
-            return;
-        }
-        self.guest_info = info;
-        self.refresh_menu();
-        let process = NSProcessInfo::processInfo();
-        if info.status == Status::Home {
-            if let Some(a) = self.awake.take() {
-                unsafe { process.endActivity(&a) };
-            }
-        } else if self.awake.is_none() {
-            let how = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep;
-            self.awake = Some(process.beginActivityWithOptions_reason(how, ns_string!("Pet is away visiting")));
-        }
-    }
-
     fn command(&mut self, t: isize) {
         let (cx, cy) = self.world.cursor;
         match t {
             tag::QUIT => {
-                // Say goodbye: guest and host learn at once, not by timeout.
-                self.guests.enable(false, self.last, &mut self.pet);
                 self.pet.character.save();
                 NSApplication::sharedApplication(self.mtm).terminate(None);
             }
             tag::HIDE => self.hidden = !self.hidden,
             tag::CALL => {
                 self.hidden = false;
-                if !self.guests.away() {
-                    self.pet.call_to(cx, cy + 60.0);
-                }
-                self.guests.recall(self.last);
+                self.pet.call_to(cx, cy + 60.0);
             }
             tag::BALL => {
                 self.pet.character.played();
                 self.pet.throw_ball(cx, cy + 40.0);
             }
             tag::FORGET => self.pet.character.reset(),
-            tag::GUESTS => {
-                self.cfg.guests = !self.cfg.guests;
-                self.guests.enable(self.cfg.guests, self.last, &mut self.pet);
-            }
-            tag::VISIT => {
-                self.hidden = false;
-                self.guests.go(self.last, &self.pet);
-            }
-            tag::RECALL => self.guests.recall(self.last),
-            tag::SEE_OFF => self.guests.see_off(self.last),
             tag::AUTO => {
                 self.cfg.auto = !self.cfg.auto;
                 self.pet.auto_costume = self.cfg.auto;
@@ -692,9 +595,14 @@ impl App {
             tag::SURPRISE..tag::SIZE => {
                 if self.pet.support.is_some() {
                     self.pet.character.played();
-                    match bits::MENU.get((t - tag::BIT) as usize) {
-                        Some(b) if t >= tag::BIT => self.pet.show_bit(*b, &self.world),
-                        _ => self.pet.play_bit(&self.world),
+                    let pick = match t {
+                        tag::SURPRISE => None,
+                        tag::GAME.. => bits::GAMES.get((t - tag::GAME) as usize),
+                        _ => bits::MENU.get((t - tag::BIT) as usize),
+                    };
+                    match pick {
+                        Some(b) => self.pet.show_bit(*b, &self.world),
+                        None => self.pet.play_bit(&self.world),
                     }
                 }
             }
@@ -712,7 +620,6 @@ impl App {
                 self.yard.resize(self.cfg.scale);
                 self.tune();
                 self.yard.settle(&mut self.world, self.cfg.scale);
-                self.guest = None;
             }
             _ => {
                 let _ = self.prefs_command(t) || self.helper_command(t);
@@ -789,8 +696,8 @@ impl App {
         let still = still && !matches!(p.act, Act::Bit(b) if b.drift(0.5) != 0.0);
         let near = (cx - p.x).hypot(cy - p.y) < 120.0 && self.world.idle < 2.0;
         let riding = matches!(p.support, Some(Support::Window(_))) && NSEvent::pressedMouseButtons() != 0;
-        let busy = self.held.is_some() || p.ball.active || near || riding || self.guests.lively();
-        let pause: f64 = if self.hidden || self.guests.away() {
+        let busy = self.held.is_some() || p.ball.active || near || riding;
+        let pause: f64 = if self.hidden {
             0.25
         } else if busy || !still {
             1.0 / 60.0
@@ -850,24 +757,11 @@ impl App {
                 Input::Up => self.release(now),
             }
         }
-        self.guests.poll(now, &mut self.pet, self.hidden);
-        self.guests_changed();
-        if self.hidden || self.guests.away() {
-            self.guest = None;
+        if self.hidden {
             self.body.show(false);
             self.ball.show(false);
             self.render_note(false);
-            if self.hidden {
-                self.yard.hide();
-            } else {
-                // The owner is away visiting, but the house and flower stay in place.
-                if now - self.polled >= 1.0 {
-                    self.polled = now;
-                    self.poll.windows(&mut self.world);
-                    self.world.rebuild();
-                }
-                self.yard.render(&self.pet, &mut self.world, &self.poll);
-            }
+            self.yard.hide();
             return;
         }
         let buttons = NSEvent::pressedMouseButtons();
@@ -886,7 +780,9 @@ impl App {
             self.world.rebuild();
         }
 
-        if !self.guests.frame(now, dt, &mut self.pet, &mut self.world) {
+        if MENU_ON_PET.get() {
+            self.pet.stand_by(dt);
+        } else {
             self.demo();
             self.pet.update(&self.world, dt);
             self.react();
@@ -987,31 +883,6 @@ impl App {
         self.ball.show(b.active && !full);
         self.render_note(!full);
         self.yard.render(&self.pet, &mut self.world, &self.poll);
-        self.render_guest();
-    }
-
-    /// The guest window exists only while the guest is here; it never catches the mouse.
-    fn render_guest(&mut self) {
-        let Some(g) = &self.guests.guest else {
-            self.guest = None;
-            return;
-        };
-        let s = self.cfg.scale;
-        let full = self.poll.fullscreen_at(g.pet.x, g.pet.y);
-        let o = self.guest.get_or_insert_with(|| {
-            let mut o = Overlay::new(self.mtm, Who::Pet, art::pet_canvas());
-            o.resize(s);
-            o
-        });
-        if self.calm || self.frame % 2 == 0 || o.shown.is_empty() {
-            art::draw(&mut o.canvas, &g.pet, &self.world);
-            o.present();
-        }
-        o.place(
-            g.pet.x - art::W as f64 * s / 2.0,
-            self.poll.primary_h - g.pet.y - art::FEET_FROM_BOTTOM as f64 * s,
-        );
-        o.show(!full);
     }
 }
 

@@ -8,8 +8,6 @@ mod character;
 mod config;
 mod finds;
 mod home;
-mod guests;
-mod net;
 mod pet;
 mod places;
 mod sheet;
@@ -18,7 +16,6 @@ mod skins_cli;
 mod skins_menu;
 mod snail;
 mod sound;
-mod stage;
 mod sys;
 mod world;
 
