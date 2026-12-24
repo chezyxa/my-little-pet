@@ -4,6 +4,12 @@
 
 *A pixel desktop pet for macOS, written in Rust. The interface is in Russian.*
 
+> **Фановый проект.** Сделан для удовольствия и не связан с Anthropic или другими официальными брендами, не одобрен и не спонсируется ими.
+> Все названия и товарные знаки принадлежат их владельцам.
+>
+> **Fan project.** Made for fun. Not affiliated with, endorsed by, or sponsored by Anthropic or any other brand.
+> All names and trademarks belong to their respective owners.
+
 ## Запуск
 
 Нужны macOS и [Rust](https://rustup.rs). Проверено на macOS 27 с процессором Apple.
