@@ -4,7 +4,7 @@
 //! window titles and contents are neither available to the pet nor needed.
 
 use crate::places::Place;
-use crate::world::{Dock, Rect, Win, World};
+use crate::world::{Edge, Rect, Win, World};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, msg_send};
@@ -236,7 +236,7 @@ impl Poller {
     }
 
     fn dock(&mut self, w: &mut World, screens: &NSArray<NSScreen>) {
-        w.dock = None;
+        (w.dock, w.side, w.trash) = (None, None, None);
         let Some(p) = NSUserDefaults::initWithSuiteName(
             objc2::AnyThread::alloc(),
             Some(ns_string!("com.apple.dock")),
@@ -249,24 +249,30 @@ impl Poller {
         };
         let large = p.doubleForKey(ns_string!("largesize"));
         let magnify = if p.boolForKey(ns_string!("magnification")) { (large - tile).max(0.0) } else { 0.0 };
+        // The exact length would need Accessibility access, so it is estimated from the number of icons.
+        let n = |k: &NSString| p.arrayForKey(k).map_or(0, |a| a.count());
+        let icons = n(ns_string!("persistent-apps")) + n(ns_string!("persistent-others")) + n(ns_string!("recent-apps")) + 2;
+        let len = icons as f64 * (tile + tile * 0.09) + tile * 0.9;
         for (s, r) in screens.iter().zip(w.screens.clone()) {
-            let inset = s.visibleFrame().origin.y - s.frame().origin.y;
-            if inset < 12.0 {
-                continue; // The Dock is hidden, on the side or on another screen.
+            let (f, v) = (s.frame(), s.visibleFrame());
+            let left = v.origin.x - f.origin.x;
+            let bottom = v.origin.y - f.origin.y;
+            let right = f.size.width - v.size.width - left;
+            let top = f.size.height - v.size.height - bottom;
+            for (edge, depth) in [(Edge::Bottom, bottom), (Edge::Left, left), (Edge::Right, right)] {
+                if depth >= 12.0 {
+                    return w.put_dock(r, edge, depth, len, top, (tile, magnify));
+                }
             }
-            let rect = {
-                // The exact width would need Accessibility access, so it is estimated from the number of icons.
-                let n = |k: &NSString| p.arrayForKey(k).map_or(0, |a| a.count());
-                let pinned = n(ns_string!("persistent-apps"));
-                let others = n(ns_string!("persistent-others"));
-                let recent = n(ns_string!("recent-apps"));
-                let icons = (pinned + others + recent + 2) as f64;
-                let width = (icons * (tile + tile * 0.09) + tile * 0.9).min(r.w() - 8.0);
-                let cx = (r.x0 + r.x1) / 2.0;
-                Rect { x0: cx - width / 2.0, y0: r.y1 - inset + 4.0, x1: cx + width / 2.0, y1: r.y1 }
+        }
+        // Hidden: only the place where it comes out is known.
+        if let Some(r) = w.screens.first().copied() {
+            let edge = match p.stringForKey(ns_string!("orientation")).map(|s| s.to_string()).as_deref() {
+                Some("left") => Edge::Left,
+                Some("right") => Edge::Right,
+                _ => Edge::Bottom,
             };
-            w.dock = Some(Dock { rect, tile, magnify });
-            break;
+            w.put_dock(r, edge, 0.0, len, 0.0, (tile, magnify));
         }
     }
 }

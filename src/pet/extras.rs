@@ -62,7 +62,7 @@ impl Pet {
         if let Support::Window(_) = seg.on {
             let (l, r) = (seg.x0 + 12.0, (seg.x1 - 12.0).max(seg.x0 + 12.0));
             let x = if self.x - l < r - self.x { l } else { r };
-            return self.go(x, false, Next::HopOff);
+            return self.go(self.inner_edge(w).unwrap_or(x), false, Next::HopOff);
         }
         self.set(Act::Sleep, 60.0);
     }

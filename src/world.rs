@@ -56,12 +56,28 @@ pub struct Dock {
     pub magnify: f64,
 }
 
+/// A Dock on the left or right counts as a window with this number: it can be climbed and sat on.
+pub const WALL: u32 = u32::MAX;
+
+/// Where the visible Dock takes its space from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Edge {
+    Left,
+    Bottom,
+    Right,
+}
+
 #[derive(Default, Clone)]
 pub struct World {
     pub screens: Vec<Rect>,
     /// From the front window to the back one.
     pub windows: Vec<Win>,
+    /// Only a visible Dock at the bottom.
     pub dock: Option<Dock>,
+    /// A visible Dock on the side; its number is `WALL`.
+    pub side: Option<Win>,
+    /// Where on the floor to dig in the Trash when there is no Dock underfoot.
+    pub trash: Option<f64>,
     /// What place each window's app counts as (by pid).
     pub places: Places,
     pub front_place: Option<Place>,
@@ -102,7 +118,47 @@ impl World {
     }
 
     pub fn window(&self, id: u32) -> Option<Win> {
-        self.windows.iter().copied().find(|w| w.id == id)
+        self.windows.iter().chain(&self.side).copied().find(|w| w.id == id)
+    }
+
+    /// Put the Dock at an edge of a screen. `depth` is the space it takes there (0 for a hidden one),
+    /// `len` is its estimated length, `top` is the height of the menu bar.
+    pub fn put_dock(&mut self, s: Rect, edge: Edge, depth: f64, len: f64, top: f64, look: (f64, f64)) {
+        (self.dock, self.side, self.trash) = (None, None, None);
+        let hidden = depth <= 0.0;
+        if edge == Edge::Bottom {
+            let half = len.min(s.w() - 8.0) / 2.0;
+            let mid = (s.x0 + s.x1) / 2.0;
+            if hidden {
+                // The Trash comes out here, at the right end.
+                self.trash = Some(mid + half - 14.0);
+            } else {
+                let rect = Rect { x0: mid - half, y0: s.y1 - depth + 4.0, x1: mid + half, y1: s.y1 };
+                self.dock = Some(Dock { rect, tile: look.0, magnify: look.1 });
+            }
+            return;
+        }
+        let left = edge == Edge::Left;
+        if !hidden {
+            let half = len.min(s.h() - top - 8.0) / 2.0;
+            let mid = (s.y0 + top + s.y1) / 2.0;
+            let d = depth - 4.0;
+            let rect = Rect { x0: if left { s.x0 } else { s.x1 - d }, y0: mid - half, x1: if left { s.x0 + d } else { s.x1 }, y1: mid + half };
+            self.side = Some(Win { id: WALL, pid: 0, rect });
+        }
+        // On the side the Trash is at the bottom.
+        let (l, r) = self.span(s, s.y1);
+        self.trash = Some(if left { l } else { r });
+    }
+
+    /// How far left and right one can get on a screen with the feet at height y: a side Dock is solid.
+    pub fn span(&self, s: Rect, y: f64) -> (f64, f64) {
+        match self.side.map(|d| d.rect) {
+            Some(d) if s.contains(d.x0 + 1.0, d.y0 + 1.0) && y > d.y0 + 2.0 && y - 60.0 < d.y1 => {
+                if d.x0 <= s.x0 { (d.x1, s.x1) } else { (s.x0, d.x0) }
+            }
+            _ => (s.x0, s.x1),
+        }
     }
 
     pub fn night(&self) -> bool {
@@ -131,7 +187,16 @@ impl World {
                     segs.push(Seg { on: Support::Dock, x0: d.rect.x0, x1: d.rect.x1, y: d.rect.y0 });
                     segs.push(Seg { on: Support::Floor, x0: d.rect.x1, x1: s.x1, y });
                 }
-                _ => segs.push(Seg { on: Support::Floor, x0: s.x0, x1: s.x1, y }),
+                _ => {
+                    let (x0, x1) = self.span(*s, y);
+                    segs.push(Seg { on: Support::Floor, x0, x1, y });
+                }
+            }
+        }
+        if let Some(d) = self.side.map(|d| d.rect) {
+            // The Dock is above ordinary windows, so nothing covers its end.
+            if d.y0 >= self.nearest_screen(d.x0 + 1.0, d.y0).y0 + 38.0 {
+                segs.push(Seg { on: Support::Window(WALL), x0: d.x0 + 6.0, x1: d.x1 - 6.0, y: d.y0 });
             }
         }
         for (i, w) in self.windows.iter().enumerate() {
@@ -201,6 +266,43 @@ mod tests {
         ]);
         assert!(tops(&w, 1).is_empty());
         assert!(tops(&w, 2).is_empty());
+    }
+
+    #[test]
+    fn side_dock_is_a_wall_with_a_seat() {
+        let s = Rect::new(0.0, 0.0, 1000.0, 800.0);
+        let mut w = world(&[]);
+        for (edge, floor) in [(Edge::Left, (70.0, 1000.0)), (Edge::Right, (0.0, 930.0))] {
+            w.put_dock(s, edge, 74.0, 680.0, 30.0, (48.0, 0.0));
+            w.rebuild();
+            assert!(w.dock.is_none() && w.window(WALL).is_some());
+            assert_eq!(w.segs.iter().map(|s| (s.on, s.x0, s.x1)).next(), Some((Support::Floor, floor.0, floor.1)));
+            assert_eq!(tops(&w, WALL).len(), 1);
+            assert_eq!(w.trash, Some(if edge == Edge::Left { floor.0 } else { floor.1 }));
+            // Above it the way is free.
+            assert_eq!(w.span(s, 50.0), (0.0, 1000.0));
+        }
+        // A short one hangs high above the floor, a full-height one has no room on top.
+        w.put_dock(s, Edge::Left, 74.0, 300.0, 30.0, (48.0, 0.0));
+        w.rebuild();
+        assert_eq!((w.segs[0].x0, w.segs.len()), (0.0, 2));
+        w.put_dock(s, Edge::Left, 74.0, 5000.0, 30.0, (48.0, 0.0));
+        w.rebuild();
+        assert_eq!((w.segs[0].x0, w.segs.len()), (70.0, 1));
+    }
+
+    #[test]
+    fn hidden_dock_leaves_only_the_trash() {
+        let s = Rect::new(0.0, 0.0, 1000.0, 800.0);
+        let mut w = world(&[]);
+        for (edge, x) in [(Edge::Left, 0.0), (Edge::Bottom, 786.0), (Edge::Right, 1000.0)] {
+            w.put_dock(s, edge, 0.0, 600.0, 30.0, (48.0, 0.0));
+            w.rebuild();
+            assert!(w.dock.is_none() && w.side.is_none() && w.segs.len() == 1);
+            assert_eq!(w.trash, Some(x));
+        }
+        w.put_dock(s, Edge::Bottom, 74.0, 600.0, 30.0, (48.0, 0.0));
+        assert_eq!((w.dock.unwrap().rect, w.trash), (Rect::new(200.0, 730.0, 600.0, 70.0), None));
     }
 
     #[test]

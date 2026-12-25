@@ -59,6 +59,7 @@ Changes apply at once. The menu keeps the quick actions.
 - **Quiet mode**: the pet goes to sleep in its house and ignores events. It can turn on by itself while any app is listening to the microphone.
 - **Activity**, **Sounds** (off by default), **Remind me to take breaks** (yawns after 50 minutes of work), **Launch at login** (macOS 13+).
 - Reacts to headphones, browser downloads and the Trash. The yard changes with the seasons.
+- **Any Dock**: at the bottom the pet walks on it. A Dock on the left or right is a wall to climb, with a seat on top if there is room. With a side or hidden Dock the flower grows on the floor, and the Trash is dug up where it stands or comes out.
 - **Collection**: 78 finds to bring home, see below.
 
 The pet only learns the bare fact: the microphone is busy, sound goes to headphones, a download has finished, how many items are in the Trash. It never gets the sound itself or any file names.
@@ -118,7 +119,7 @@ The pet brings finds home from 13 places, six from each. All of it is pretend: f
 | Place | How to get there |
 |---|---|
 | Pond, Night pond | fishing by day, and between 20:00 and 6:00 |
-| Trash | digging in the Trash |
+| Trash | digging in the Trash, wherever the Dock is |
 | Mine, Beach, Camp, Workshop, Studio, Post office, Stage, Trail | the pet's scenes on a terminal, browser, calendar, code editor, graphics, mail or chat, and music app, and on Finder; some little scenes lead there too |
 | Arcade | game scenes, most often while a game is running |
 | Garden | watering the flower, and a few little scenes |

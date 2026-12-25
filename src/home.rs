@@ -19,6 +19,8 @@ const DRY: i64 = 48 * HOUR;
 /// House size in logical pixels; u is measured from its middle.
 pub const HOUSE_W: f64 = 46.0;
 pub const DOOR: f64 = -6.0;
+/// How far from the house the pot stands on the floor: past the lantern, bench and mailbox.
+const POT: f64 = 84.0;
 pub const CHIMNEY: (f64, f64) = (9.0, 31.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -93,7 +95,7 @@ pub struct Nest {
     pub house: Option<House>,
     pub stage: u8,
     pub build: bool,
-    /// The pot's spot on the top edge of the Dock.
+    /// The pot's spot: the top edge of the Dock, or the floor past the yard if there is no Dock at the bottom.
     pub flower: Option<(f64, f64)>,
     /// `None` means not planted yet.
     pub look: Option<FlowerLook>,
@@ -307,7 +309,10 @@ impl Home {
             house,
             stage: self.sessions.div_ceil(2) as u8,
             build: self.can_build(now),
-            flower: w.dock.filter(|d| d.rect.w() > 60.0 * scale).map(|d| (d.rect.x0 + 14.0 * scale, d.rect.y0)),
+            flower: match w.dock {
+                Some(d) => Some(d.rect).filter(|r| r.w() > 60.0 * scale).map(|r| (r.x0 + 14.0 * scale, r.y0)),
+                None => house.map(|h| (h.at(-POT, scale), h.y)).filter(|p| w.screens[0].contains(p.0, p.1 - 1.0)),
+            },
             look: self.look(now),
             water: self.planted.is_some() && self.dry(now) >= THIRSTY,
             decor: self.decor(),
@@ -319,7 +324,8 @@ impl Home {
 
 /// A corner of the main screen next to the Dock: the right one if it fits, otherwise the left.
 fn house_spot(w: &World, scale: f64) -> Option<House> {
-    let s = *w.screens.first()?;
+    let mut s = *w.screens.first()?;
+    (s.x0, s.x1) = w.span(s, s.y1);
     let need = HOUSE_W * scale;
     let (l, r) = match w.dock {
         Some(d) if s.contains(d.rect.x0 + 1.0, d.rect.y0) => (d.rect.x0 - s.x0, s.x1 - d.rect.x1),
@@ -361,7 +367,9 @@ mod tests {
         let mut w = world(200.0, 1000.0);
         w.dock = None;
         let n = Home::parse("").nest(&w, 3.0, T0);
-        assert!(n.house.is_some() && n.flower.is_none());
+        // Without the Dock the pot moves to the floor, away from the house.
+        let (h, f) = (n.house.unwrap(), n.flower.unwrap());
+        assert!(f.1 == h.y && h.x - f.0 > 200.0);
         assert!(Home::parse("").nest(&World::default(), 3.0, T0).house.is_none());
     }
 

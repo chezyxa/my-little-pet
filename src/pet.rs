@@ -5,7 +5,7 @@ use crate::bits::{self, Bit};
 use crate::places::{self, Place};
 use crate::character::{Character, Whim};
 use crate::skins::Skin;
-use crate::world::{Seg, Support, World};
+use crate::world::{WALL, Seg, Support, World};
 use std::f64::consts::TAU;
 use std::rc::Rc;
 
@@ -707,7 +707,9 @@ impl Pet {
     fn try_climb(&mut self, w: &World) -> bool {
         let Some(here) = self.seg(w) else { return false };
         let mut best: Option<(f64, u32, f64, f64)> = None;
-        for win in &w.windows {
+        for win in w.windows.iter().chain(&w.side) {
+            // A side Dock can be climbed even if there is no room to sit on it.
+            let wall = win.id == WALL;
             if self.support == Some(Support::Window(win.id)) {
                 continue;
             }
@@ -719,13 +721,13 @@ impl Pet {
                     s.on == Support::Window(win.id)
                         && if side > 0.0 { s.x0 < x + 20.0 } else { s.x1 > x - 20.0 }
                 });
-                if corner
+                if (corner || wall)
                     && x - 36.0 * side > screen.x0
                     && x - 36.0 * side < screen.x1
                     && x >= here.x0 - 90.0
                     && x <= here.x1 + 90.0
                     && win.rect.y0 < self.y - 60.0
-                    && win.rect.y1 > self.y - 150.0
+                    && win.rect.y1 > self.y - if wall { 400.0 } else { 150.0 }
                 {
                     let d = (x - self.x).abs();
                     if best.is_none_or(|b| d < b.0) {
@@ -839,6 +841,8 @@ impl Pet {
         use Plan::*;
         let on_win = matches!(self.support, Some(Support::Window(_)));
         let on_dock = self.support == Some(Support::Dock);
+        // Without a Dock underfoot the Trash is reached from the floor.
+        let dig = w.trash.filter(|x| seg.on == Support::Floor && *x > seg.x0 - 5.0 && *x < seg.x1 + 5.0);
         let is = |c: Costume| if self.costume == c { 1.0 } else { 0.0 };
         let winter = matches!(w.month, 12 | 1 | 2);
         // Repeating a scene it has just played is boring.
@@ -857,7 +861,7 @@ impl Pet {
             (if on_win { 1.2 } else { 0.0 }, HopOff),
             (if on_win || on_dock { 1.6 } else { 0.5 }, EdgeSit),
             (if w.idle < 3.0 { 1.3 } else { 0.0 }, Chase),
-            (if on_dock { 1.4 } else { 0.0 }, Trash),
+            (if on_dock || dig.is_some() { 1.4 } else { 0.0 }, Trash),
             (theme, Theme),
             (0.3 + 3.0 * is(Costume::Detective), Magnify),
             (ch.nap(w.hour, self.energy), Nap),
@@ -870,7 +874,7 @@ impl Pet {
             (0.6 + if (7..11).contains(&w.hour) { 1.2 } else { 0.0 } + 1.5 * is(Costume::Chef), Play(Trick::Coffee)),
             (0.5 + 1.0 * is(Costume::King), Play(Trick::Book)),
             (0.8, Play(Trick::Skate)),
-            (if on_win || on_dock { 1.0 + 2.5 * is(Costume::Pirate) } else { 0.0 }, Play(Trick::Fish)),
+            (if on_win || on_dock { 1.0 + 2.5 * is(Costume::Pirate) } else if w.dock.is_none() { 0.4 } else { 0.0 }, Play(Trick::Fish)),
             (if on_dock { 1.6 } else { 0.3 }, Play(Trick::Broom)),
             (0.5 + 2.0 * is(Costume::Viking), Play(Trick::Barbell)),
             (0.6, Play(Trick::Juggle)),
@@ -916,7 +920,7 @@ impl Pet {
             Float => self.float_up(w),
             HopOff => {
                 let x = if self.x - l < r - self.x { l } else { r };
-                self.go(x, false, Next::HopOff);
+                self.go(self.inner_edge(w).unwrap_or(x), false, Next::HopOff);
             }
             EdgeSit => {
                 let d = self.rng.range(6.0, 14.0);
@@ -927,7 +931,7 @@ impl Pet {
                 let next = if (w.cursor.1 - self.y).abs() < 220.0 { Next::Do(Act::Hop, 1.4) } else { Next::Do(Act::Wave, 1.8) };
                 self.go(x, true, next);
             }
-            Trash => self.go(r - 14.0, false, Next::Do(Act::Trash, 5.0)),
+            Trash => self.go(dig.map_or(r - 14.0, |x| x.clamp(l, r)), false, Next::Do(Act::Trash, 5.0)),
             Theme => self.play_place(w),
             Magnify => self.set(Act::Magnify, 6.0),
             Snail => {
@@ -954,7 +958,7 @@ impl Pet {
         }
         if b.y > self.y + 30.0 && matches!(self.support, Some(Support::Window(_))) {
             let x = if b.x < self.x { seg.x0 } else { seg.x1 };
-            self.go(x, true, Next::HopOff);
+            self.go(self.inner_edge(w).unwrap_or(x), true, Next::HopOff);
             return true;
         }
         b.y < self.y - 30.0 && self.try_jump(w)
@@ -1211,6 +1215,10 @@ impl Pet {
                 if let (Act::Fish, Some(s)) = (a, seg) {
                     self.facing = if self.x - s.x0 > s.x1 - self.x { 1.0 } else { -1.0 };
                 }
+                if let (Act::Trash, Some(x)) = (a, w.trash) {
+                    let s = w.nearest_screen(self.x, self.y - 1.0);
+                    self.facing = if x < (s.x0 + s.x1) / 2.0 { -1.0 } else { 1.0 };
+                }
                 self.face_chore(a, w);
                 self.set(a, d);
             }
@@ -1234,6 +1242,11 @@ impl Pet {
             Next::HopOff => {
                 self.vx = self.facing * 110.0;
                 self.vy = -230.0;
+                if let Some(x) = self.inner_edge(w) {
+                    // From a side Dock: away from the screen edge and clear of the wall.
+                    self.facing = if x > w.nearest_screen(x, self.y).x0 + 200.0 { -1.0 } else { 1.0 };
+                    self.vx = self.facing * 260.0;
+                }
                 let from = self.support;
                 self.at(Kind::Dust, -3.0, 1.0, -20.0, -10.0, 0.4);
                 self.fall(from);
@@ -1254,6 +1267,14 @@ impl Pet {
         self.vy = if self.y > win.rect.y1 - 30.0 { -400.0 } else { -75.0 };
         self.y += self.vy * dt;
         self.phase += self.vy.abs() * dt / self.scale;
+        if id == WALL && !w.segs.iter().any(|s| s.on == Support::Window(WALL)) {
+            // No room on top: climb almost to the menu bar, then let go.
+            let top = w.nearest_screen(self.x, self.y - 1.0).y0 + 0.25 * win.rect.h();
+            if self.y <= top.max(win.rect.y0) {
+                (self.vx, self.vy) = (-side * 160.0, -120.0);
+                return self.fall(None);
+            }
+        }
         if self.y <= win.rect.y0 {
             self.y = win.rect.y0;
             self.x += side * 10.0;
@@ -1264,6 +1285,13 @@ impl Pet {
             self.vy = 0.0;
             self.fall(None);
         }
+    }
+
+    /// On a side Dock: the edge that faces the desktop.
+    fn inner_edge(&self, w: &World) -> Option<f64> {
+        let d = w.side.filter(|_| self.support == Some(Support::Window(WALL)))?.rect;
+        let s = w.nearest_screen(d.x0 + 1.0, d.y0);
+        Some(if d.x0 <= s.x0 { d.x1 - 8.0 } else { d.x0 + 8.0 })
     }
 
     fn floating(&mut self, w: &World, dt: f64) {
@@ -1336,6 +1364,16 @@ impl Pet {
             self.x = s.x1 - m;
             self.vx = -self.vx.abs() * 0.5;
         }
+        // A side Dock is solid: whoever got inside is pushed out.
+        let (l, r) = w.span(s, y0);
+        if l > s.x0 && self.x < l + m {
+            self.x = (self.x + 420.0 * dt).min(l + m);
+            self.vx = self.vx.abs();
+        }
+        if r < s.x1 && self.x > r - m {
+            self.x = (self.x - 420.0 * dt).max(r - m);
+            self.vx = -self.vx.abs();
+        }
         if self.vy <= 0.0 {
             return;
         }
@@ -1356,6 +1394,13 @@ impl Pet {
                 .copied()
                 .filter(|g| matches!(g.on, Support::Floor | Support::Dock) && self.x >= g.x0 && self.x <= g.x1 && (g.y - s.y1).abs() < 200.0)
                 .next();
+            if hit.is_none() && w.side.is_some() {
+                // Behind a side Dock there is no floor: come out next to it.
+                hit = w.segs.iter().copied().find(|g| g.on == Support::Floor && g.y == s.y1 && g.x0 >= s.x0 && g.x1 <= s.x1);
+                if let Some(g) = hit {
+                    self.x = self.x.clamp(g.x0, g.x1);
+                }
+            }
         }
         if let Some(g) = hit {
             let v = self.vy;
@@ -1403,6 +1448,13 @@ impl Pet {
         if b.x > s.x1 - r && w.screen_at(s.x1 + 5.0, y0 - 5.0).is_none() {
             b.x = s.x1 - r;
             b.vx = -b.vx.abs() * 0.7;
+        }
+        let (l, r1) = w.span(s, y0);
+        if l > s.x0 && b.x < l + r {
+            (b.x, b.vx) = (l + r, b.vx.abs() * 0.7);
+        }
+        if r1 < s.x1 && b.x > r1 - r {
+            (b.x, b.vx) = (r1 - r, -b.vx.abs() * 0.7);
         }
         if b.vy > 0.0 {
             let floor = w
@@ -1652,6 +1704,73 @@ mod tests {
         }
         for a in ["Walk", "Run", "Jump", "Climb", "Balloon", "Umbrella", "Fish", "Trash", "Skate", "Kick", "Sleep", "Sit", "Build", "Plant", "Water", "Show", "Home"] {
             assert!(seen.contains(a), "never happened: {a}; seen {seen:?}");
+        }
+    }
+
+    /// The Dock on a side or hidden: all the same life, nothing gets stuck, nobody walks through the Dock.
+    #[test]
+    fn life_with_every_kind_of_dock() {
+        use crate::world::Edge;
+        for (edge, depth, len) in [(Edge::Left, 74.0, 900.0), (Edge::Right, 74.0, 900.0), (Edge::Left, 74.0, 500.0), (Edge::Left, 74.0, 1010.0), (Edge::Right, 74.0, 5000.0), (Edge::Left, 0.0, 900.0), (Edge::Bottom, 0.0, 900.0)] {
+            let name = format!("{edge:?} {depth} {len}");
+            let (mut seen, mut climbed, mut sat) = (HashSet::new(), false, false);
+            for seed in 1..=8u64 {
+                let mut w = desktop();
+                let s = w.screens[0];
+                w.put_dock(s, edge, depth, len, 33.0, (48.0, 0.0));
+                w.rebuild();
+                let mut home = crate::home::Home::parse("sessions=11");
+                let mut p = Pet::new(800.0, 200.0, 3.0, seed * 7919);
+                let mut airborne = 0.0;
+                for i in 0..30 * 60 * 20 {
+                    let now = 1_790_000_000 + i / 30 * 60;
+                    if i % 30 == 0 {
+                        w.nest = home.nest(&w, 3.0, now);
+                    }
+                    p.update(&w, 1.0 / 30.0);
+                    for e in p.effects.drain(..) {
+                        home.apply(e, now);
+                    }
+                    climbed |= p.act == Act::Climb && p.climb.0 == WALL;
+                    sat |= p.support == Some(Support::Window(WALL));
+                    if seen.insert(format!("{:?}", p.act)) && p.act == Act::Trash {
+                        assert_eq!(p.support, Some(Support::Floor));
+                    }
+                    if p.support == Some(Support::Floor) {
+                        let (l, r) = w.span(s, s.y1);
+                        assert!(p.x >= l - 4.0 && p.x <= r + 4.0, "{name}: inside the Dock at {}", p.x);
+                    }
+                    assert!(p.y < s.y1 + 21.0 && p.x > -60.0 && p.x < s.x1 + 60.0, "{name}: {:?} {} {}", p.act, p.x, p.y);
+                    airborne = if p.support.is_none() { airborne + 1.0 / 30.0 } else { 0.0 };
+                    assert!(airborne < 140.0, "{name}: stuck in {:?}", p.act);
+                }
+            }
+            for a in ["Trash", "Plant", "Water", "Fish", "Home", "Climb"] {
+                assert!(seen.contains(a), "{name}: never {a}");
+            }
+            let side = depth > 0.0;
+            assert_eq!(climbed, side, "{name}: climbing");
+            assert_eq!(sat, side && len < 1050.0, "{name}: sitting on top");
+        }
+    }
+
+    /// Dropped onto a side Dock, the pet and the ball come out next to it.
+    #[test]
+    fn side_dock_pushes_out() {
+        let mut w = desktop();
+        w.windows.clear();
+        w.put_dock(w.screens[0], crate::world::Edge::Left, 74.0, 1010.0, 33.0, (48.0, 0.0));
+        w.rebuild();
+        for x in [2.0, 30.0, 69.0] {
+            let mut p = Pet::new(x, 600.0, 3.0, 3);
+            p.throw_ball(x, 600.0);
+            let mut landed = false;
+            for _ in 0..60 * 8 {
+                p.update(&w, 1.0 / 60.0);
+                landed |= p.support == Some(Support::Floor);
+            }
+            assert!(landed && p.x >= 66.0, "{x}: {:?} {}", p.support, p.x);
+            assert!(p.ball.x >= 70.0, "ball at {}", p.ball.x);
         }
     }
 

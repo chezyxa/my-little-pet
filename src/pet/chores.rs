@@ -34,10 +34,15 @@ impl Pet {
         let (on, x) = match act {
             Act::Build => (Support::Floor, w.nest.house?.at(-34.0, self.scale)),
             Act::Home => (Support::Floor, w.nest.house?.at(DOOR, self.scale)),
-            _ => (Support::Dock, w.nest.flower?.0 + 21.0 * self.scale),
+            _ => {
+                // On the floor the pot stands past the yard, and the pet comes from the far side.
+                let far = if w.nest.house.is_some_and(|h| h.left) { 21.0 } else { -21.0 };
+                let x = w.nest.flower?.0;
+                if w.dock.is_some() { (Support::Dock, x + 21.0 * self.scale) } else { (Support::Floor, x + far * self.scale) }
+            }
         };
         // Too tight: stand at the very edge of the segment.
-        let near = if on == Support::Floor { w.nest.house?.x } else { w.nest.flower?.0 };
+        let near = if matches!(act, Act::Build | Act::Home) { w.nest.house?.x } else { w.nest.flower?.0 };
         let s = w.segs.iter().find(|s| s.on == on && near >= s.x0 && near <= s.x1 && s.x1 - s.x0 > 30.0)?;
         Some((on, x.clamp(s.x0 + 10.0, s.x1 - 10.0)))
     }
@@ -77,7 +82,7 @@ impl Pet {
         }
         if let Support::Window(_) = here.on {
             let edge = if x < self.x { here.x0 + 12.0 } else { here.x1 - 12.0 };
-            self.go(edge, false, Next::HopOff);
+            self.go(self.inner_edge(w).unwrap_or(edge), false, Next::HopOff);
         } else {
             // The way from floor to floor leads over the Dock.
             let via = if here.on == Support::Floor { w.segs.iter().copied().find(|s| s.on == Support::Dock) } else { Some(there) };
@@ -270,15 +275,35 @@ mod tests {
     }
 
     #[test]
+    fn waters_the_flower_on_the_floor() {
+        use crate::world::Edge;
+        for (edge, depth) in [(Edge::Left, 74.0), (Edge::Right, 74.0), (Edge::Bottom, 0.0)] {
+            let mut w = desktop();
+            w.put_dock(w.screens[0], edge, depth, 1010.0, 33.0, (48.0, 0.0));
+            w.rebuild();
+            w.nest = Home::parse("sessions=11").nest(&w, 3.0, T0);
+            let (h, f) = (w.nest.house.unwrap(), w.nest.flower.unwrap());
+            assert!(h.x + 69.0 <= w.span(w.screens[0], 1117.0).1 + 0.1, "the house does not hide the Dock");
+            for (x, y, on) in [(600.0, 300.0, Support::Window(2)), (150.0, 1117.0, Support::Floor), (1550.0, 1117.0, Support::Floor)] {
+                let mut p = idle_at(x, y, on);
+                assert!(p.start_errand(Act::Water, &w));
+                assert!((0..60 * 90).any(|_| {
+                    p.update(&w, 1.0 / 60.0);
+                    p.act == Act::Water
+                }), "{edge:?} from {on:?}");
+                assert!(p.support == Some(Support::Floor) && (f.0 - p.x) * p.facing > 0.0 && (f.0 - p.x).abs() < 70.0);
+            }
+        }
+    }
+
+    #[test]
     fn gives_up_when_there_is_nowhere_to_go() {
         let mut w = desktop();
         w.dock = None;
         w.rebuild();
-        w.nest = Home::parse("sessions=11").nest(&w, 3.0, T0);
         let mut p = idle_at(600.0, 1117.0, Support::Floor);
         assert!(!p.start_errand(Act::Water, &w));
         assert!(p.chore.errand.is_none() && !p.chores(&w));
-        w.nest = Default::default();
         assert!(!p.go_home(&w));
     }
 
