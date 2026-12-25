@@ -259,6 +259,9 @@ impl Poller {
             let bottom = v.origin.y - f.origin.y;
             let right = f.size.width - v.size.width - left;
             let top = f.size.height - v.size.height - bottom;
+            if r == w.screens[0] {
+                w.menu = top.max(0.0);
+            }
             for (edge, depth) in [(Edge::Bottom, bottom), (Edge::Left, left), (Edge::Right, right)] {
                 if depth >= 12.0 {
                     return w.put_dock(r, edge, depth, len, top, (tile, magnify));

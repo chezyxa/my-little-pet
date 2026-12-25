@@ -115,6 +115,9 @@ pub fn draw(c: &mut Canvas, p: &Pet, w: &World) {
         c.pivot = 8;
         c.rot = 2;
     }
+    if p.act == Act::Hide {
+        c.rot = p.play.nook.way as u8;
+    }
     if p.act == Act::Fall && (p.vx.abs() > 420.0 || p.play.flip) {
         c.pivot = 8;
         let k = (t * 9.0) as u8 % 4;
@@ -142,7 +145,7 @@ pub fn draw(c: &mut Canvas, p: &Pet, w: &World) {
     }
     c.outline();
     if p.sunk() > 0 {
-        play::sink(c, p.sunk(), H - FEET_FROM_BOTTOM);
+        play::sink(c, p.sunk(), p.play.nook.way);
     }
 
     for q in &p.particles {

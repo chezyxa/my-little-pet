@@ -76,7 +76,7 @@ The pet only learns the bare fact: the microphone is busy, sound goes to headpho
 - **Teach tricks**: draw a circle, a zigzag or a line up, then stop. Somersault, dance and jump take some practice.
 
 Without any toy: stroke the pet slowly to pet it and quickly to **tickle** it; swing it from side to side and let go for a **somersault**;
-click the raised paw for a **high five**; when it **hides** behind an edge, find it with the cursor; at night, catch the **falling star**.
+click the raised paw for a **high five**; when it **hides** behind a window, the Dock or any edge of the screen, catch it with the cursor as it peeks out, each time from a new place; at night, catch the **falling star**.
 The pet offers a high five or hide and seek only now and then, and never while you type or in quiet mode. Records are in **Settings > Character**.
 
 The toys only watch where the cursor is. Clicks still go to whatever is under the toy.

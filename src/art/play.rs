@@ -2,7 +2,7 @@
 
 use super::{Eyes, Pose, sq, wave};
 use crate::canvas::Canvas;
-use crate::pet::play::{BITES, Food, Toy};
+use crate::pet::play::{BITES, Food, Toy, Way};
 use crate::pet::{Act, Pet};
 
 pub(super) fn pose(a: Act, o: &mut Pose, t: f64) {
@@ -127,13 +127,24 @@ pub(super) fn badge(c: &mut Canvas, n: u32) {
     }
 }
 
-/// Ducked behind the edge: whatever is below the feet is out of sight.
-pub(super) fn sink(c: &mut Canvas, n: i32, feet: i32) {
-    let w = c.w as usize;
-    let (n, feet) = (n.max(0) as usize, feet as usize);
-    for y in (0..c.h as usize).rev() {
-        for x in 0..w {
-            c.px[y * w + x] = if y >= n && y < feet { c.px[(y - n) * w + x] } else { [0; 4] };
+/// Ducked behind an edge: whatever is on the other side of it is out of sight.
+pub(super) fn sink(c: &mut Canvas, n: i32, way: Way) {
+    let (feet, mid) = (super::H - super::FEET_FROM_BOTTOM, super::W / 2);
+    let (dx, dy) = way.out();
+    let (dx, dy) = (dx as i32 * n, dy as i32 * n);
+    let src = std::mem::replace(&mut c.px, vec![[0; 4]; (c.w * c.h) as usize]);
+    for y in 0..c.h {
+        for x in 0..c.w {
+            let seen = match way {
+                Way::Up => y < feet,
+                Way::Down => y >= feet,
+                Way::Left => x < mid,
+                Way::Right => x >= mid,
+            };
+            let (u, v) = (x + dx, y + dy);
+            if seen && (0..c.w).contains(&u) && (0..c.h).contains(&v) {
+                c.px[(y * c.w + x) as usize] = src[(v * c.w + u) as usize];
+            }
         }
     }
 }

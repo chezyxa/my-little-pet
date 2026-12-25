@@ -72,6 +72,8 @@ pub struct World {
     pub screens: Vec<Rect>,
     /// From the front window to the back one.
     pub windows: Vec<Win>,
+    /// Height of the menu bar.
+    pub menu: f64,
     /// Only a visible Dock at the bottom.
     pub dock: Option<Dock>,
     /// A visible Dock on the side; its number is `WALL`.

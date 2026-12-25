@@ -184,7 +184,7 @@ fn home_rows(out: &mut Vec<[u8; 4]>, w: i32) -> i32 {
     };
     {
         use crate::art::play::{bubble, hand, star};
-        use crate::pet::play::{Food, Toy};
+        use crate::pet::play::{Food, Toy, Way};
         let mut p = Pet::new(0.0, 0.0, 3.0, 1);
         p.play.tip = (30.0, 70.0);
         for (toy, food, eaten) in [
@@ -198,6 +198,12 @@ fn home_rows(out: &mut Vec<[u8; 4]>, w: i32) -> i32 {
         cell(&|c| bubble(c, 0.2));
         cell(&|c| star(c, 0.4, true));
         cell(&|c| star(c, 0.4, false));
+        // Peeking out of every kind of edge.
+        for way in [Way::Up, Way::Left, Way::Down, Way::Right] {
+            let mut p = Pet::new(0.0, 0.0, 3.0, 1);
+            (p.act, p.t, p.play.nook.way, p.costume) = (Act::Hide, 4.4, way, if way == Way::Left { Costume::Santa } else { Costume::None });
+            cell(&|c| art::draw(c, &p, &World::default()));
+        }
         // The score over a tall hat.
         p.play.toy = None;
         (p.costume, p.act, p.play.score) = (Costume::Wizard, Act::Hop, 128);

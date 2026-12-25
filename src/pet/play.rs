@@ -45,8 +45,41 @@ pub const FIVES: usize = 1;
 /// Length of the feather's string in logical pixels.
 const STRING: f64 = 26.0;
 const BUBBLES: usize = 6;
+/// Seconds from one peek to the next.
+const PEEKS: f64 = 3.2;
 /// Seconds between the pet's own invitations.
 const OFFER_GAP: f64 = 300.0;
+
+/// Which way the pet peeks out of its hiding place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Way {
+    #[default]
+    Up,
+    Left,
+    Down,
+    Right,
+}
+
+impl Way {
+    /// The direction on the screen; y grows down.
+    pub fn out(self) -> (f64, f64) {
+        match self {
+            Way::Up => (0.0, -1.0),
+            Way::Left => (-1.0, 0.0),
+            Way::Down => (0.0, 1.0),
+            Way::Right => (1.0, 0.0),
+        }
+    }
+}
+
+/// A place to hide: a point on an edge.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Nook {
+    pub x: f64,
+    pub y: f64,
+    pub way: Way,
+    pub on: Option<Support>,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Bubble {
@@ -96,7 +129,9 @@ pub struct Play {
     swing_way: f64,
     /// Spins in the air after a good swing.
     pub flip: bool,
-    hide_to: f64,
+    pub nook: Nook,
+    /// What to do after landing.
+    after: Option<Act>,
     offered: f64,
     /// Something may turn up when this act ends.
     prize: bool,
@@ -135,7 +170,8 @@ impl Default for Play {
             swing: 0.0,
             swing_way: 0.0,
             flip: false,
-            hide_to: 0.0,
+            nook: Nook::default(),
+            after: None,
             offered: 0.0,
             prize: false,
             last: None,
@@ -209,6 +245,9 @@ impl Pet {
         (p.eaten, p.food_in, p.score, p.popped) = (0, 0.0, 0, 0);
         p.trail.clear();
         self.stroke = 0.0;
+        if self.act == Act::Hide {
+            self.reveal(Act::Idle);
+        }
         if toy == Some(Toy::Treat) {
             self.play.food = self.rng.pick(Food::ALL);
         }
@@ -241,8 +280,8 @@ impl Pet {
             (self.t / 0.4).min(1.0) * DEEP
         } else {
             // Peeks out every three seconds or so.
-            let k = (self.t - 2.0) % 3.2;
-            let out = ((k - 1.4) / 0.2).clamp(0.0, 1.0) * ((3.2 - k) / 0.2).clamp(0.0, 1.0);
+            let k = (self.t - 2.0) % PEEKS;
+            let out = ((k - 1.4) / 0.2).clamp(0.0, 1.0) * ((PEEKS - k) / 0.2).clamp(0.0, 1.0);
             DEEP + (PEEK - DEEP) * out
         };
         d as i32
@@ -613,29 +652,111 @@ impl Pet {
     }
 
     pub fn hide_away(&mut self, w: &World) {
-        let Some(s) = self.seg(w) else { return };
-        let pad = 14.0 * self.scale;
-        let (l, r) = (s.x0 + pad, (s.x1 - pad).max(s.x0 + pad));
+        if self.seg(w).is_none() {
+            return;
+        }
         self.play.offered = self.clock;
-        let d = self.rng.range(120.0, 420.0) * self.rng.pick(&[-1.0, 1.0]);
-        // Rather the other way than on the spot.
-        let to = if (l..=r).contains(&(self.x + d)) { self.x + d } else { self.x - d };
-        self.play.hide_to = to.clamp(l, r);
+        // Ducks right here first.
+        self.play.nook = Nook { x: self.x, y: self.y, way: Way::Up, on: self.support };
         self.set(Act::Hide, 34.0);
     }
 
-    /// Moves behind the edge, out of sight.
-    pub(super) fn sneak(&mut self, dt: f64) {
-        if (0.4..2.0).contains(&self.t) {
-            let d = self.play.hide_to - self.x;
-            self.x += d.clamp(-420.0 * dt, 420.0 * dt);
+    /// Another place to peek out of: away from the last one and from the cursor.
+    fn nook(&mut self, w: &World) -> Nook {
+        let s = w.nearest_screen(self.x, self.y - 1.0);
+        // The body along the edge, and how far it sticks out.
+        let (pad, out) = (14.0 * self.scale, 22.0 * self.scale);
+        let top = s.y0 + w.menu;
+        let mut best = (-1.0, Nook::default());
+        for _ in 0..40 {
+            let k = self.rng.f();
+            let mut spot = |a: f64, b: f64| (b - a > 1.0).then(|| a + (b - a) * self.rng.f());
+            let far = |x: f64, y: f64| w.screen_at(x, y).is_none();
+            // Tops of windows, the Dock and the floor; sides of the screen; its top; sides of windows.
+            let found = if k < 0.3 {
+                let i = (k / 0.3 * w.segs.len() as f64) as usize;
+                w.segs.get(i).filter(|g| g.y > s.y0 && g.y <= s.y1).and_then(|g| {
+                    spot(g.x0 + pad, g.x1 - pad).filter(|x| s.contains(*x, g.y - 1.0)).map(|x| Nook { x, y: g.y, way: Way::Up, on: Some(g.on) })
+                })
+            } else if k < 0.55 {
+                let left = k < 0.425;
+                spot(top + pad, s.y1 - pad).and_then(|y| {
+                    // A side Dock is an edge as well.
+                    let (l, r) = w.span(s, y);
+                    let (x, way) = if left { (l, Way::Right) } else { (r, Way::Left) };
+                    far(if left { s.x0 - 5.0 } else { s.x1 + 5.0 }, y).then_some(Nook { x, y, way, on: None })
+                })
+            } else if k < 0.67 {
+                spot(s.x0 + pad, s.x1 - pad).filter(|x| far(*x, s.y0 - 5.0)).map(|x| Nook { x, y: top, way: Way::Down, on: None })
+            } else {
+                let i = ((k - 0.67) / 0.33 * w.windows.len() as f64) as usize;
+                w.windows.get(i).and_then(|win| {
+                    let left = (k * 1e4) as i64 % 2 == 0;
+                    let (x, way, d) = if left { (win.rect.x0, Way::Left, -1.0) } else { (win.rect.x1, Way::Right, 1.0) };
+                    let y = spot(win.rect.y0.max(top) + pad, win.rect.y1.min(s.y1) - pad)?;
+                    // The edge must be in view, with nothing in front of it.
+                    let clear = [-pad, 0.0, pad].iter().all(|v| [-3.0, 3.0].iter().all(|u| !w.windows[..i].iter().any(|f| f.rect.contains(x + u, y + v))));
+                    let (l, r) = w.span(s, y);
+                    (clear && x + d * out > l && x + d * out < r && x > l && x < r).then_some(Nook { x, y, way, on: Some(Support::Window(win.id)) })
+                })
+            };
+            let Some(n) = found else { continue };
+            let room = (n.x - self.x).hypot(n.y - self.y).min((n.x - w.cursor.0).hypot(n.y - w.cursor.1)).min(260.0);
+            // Rather a new kind of edge than the same one again.
+            let room = room + if n.way != self.play.nook.way { 60.0 } else { 0.0 };
+            if room > best.0 {
+                best = (room, n);
+            }
+        }
+        best.1
+    }
+
+    /// Ducks, moves out of sight and peeks out of a new place every time.
+    pub(super) fn hiding(&mut self, w: &World, dt: f64) {
+        let n = self.play.nook;
+        if n.way == Way::Up {
+            if self.follow(w).is_none() {
+                return self.reveal(Act::Idle);
+            }
+        } else if let Some(Support::Window(id)) = n.on {
+            // Stays at the edge of its window, wherever that goes.
+            let Some(r) = w.window(id).map(|w| w.rect) else { return self.reveal(Act::Idle) };
+            let (at, old) = ((r.x0, r.y0), self.anchor.unwrap_or((r.x0, r.y0)));
+            self.x = if n.way == Way::Left { r.x0 } else { r.x1 };
+            self.y += at.1 - old.1;
+            self.anchor = Some(at);
+        }
+        let turn = |t: f64| ((t - 2.0) / PEEKS).floor();
+        let ducked = self.t >= 0.5 && self.t - dt < 0.5;
+        if ducked || self.t > 2.0 + PEEKS && turn(self.t) != turn(self.t - dt) {
+            let n = self.nook(w);
+            self.play.nook = n;
+            (self.x, self.y, self.facing, self.anchor) = (n.x, n.y, 1.0, None);
+            self.support = n.on.filter(|_| n.way == Way::Up);
+        }
+        if self.t >= self.dur {
+            // Nobody found it.
+            self.puff(Kind::Confetti(0), 8, 100.0);
+            self.reveal(Act::Wave);
         }
     }
 
+    /// Comes out of hiding: at once, or by jumping down from a side or the top.
+    fn reveal(&mut self, act: Act) {
+        self.anchor = None;
+        if self.support.is_some() {
+            return self.set(act, 1.6);
+        }
+        let ((dx, dy), s) = (self.play.nook.way.out(), self.scale);
+        self.x += dx * 13.0 * s;
+        self.y += if dy > 0.0 { 20.0 * s } else { 8.0 * s };
+        (self.vx, self.vy) = (dx * 150.0, if dy > 0.0 { 0.0 } else { -160.0 });
+        self.fall(None);
+        self.play.after = Some(act);
+    }
+
     fn seek(&mut self, w: &World) {
-        let (dx, up) = (w.cursor.0 - self.x, self.y - w.cursor.1);
-        let s = self.scale;
-        if self.t > 2.2 && dx.abs() < 11.0 * s && up > -4.0 * s && up < 16.0 * s {
+        if self.t > 2.2 && self.hit(w.cursor.0, w.cursor.1) {
             self.found();
         }
     }
@@ -645,7 +766,7 @@ impl Pet {
         self.puff(Kind::Star, 6, 80.0);
         self.at(Kind::Bang, 0.0, 22.0, 0.0, -8.0, 0.8);
         self.play.prize = true;
-        self.set(Act::Hop, 1.2);
+        self.reveal(Act::Hop);
     }
 
     // ---- being held ----
@@ -663,12 +784,16 @@ impl Pet {
     pub(super) fn let_go(&mut self) {
         self.play.flip = std::mem::take(&mut self.play.swing) >= 3.0;
         self.play.swing_way = 0.0;
+        self.play.after = None;
     }
 
     /// After touching down.
     pub(super) fn landed(&mut self, w: &World) {
         let pounced = std::mem::take(&mut self.play.pouncing);
         let flip = std::mem::take(&mut self.play.flip);
+        if let Some(a) = self.play.after.take() {
+            return self.set(a, 1.6);
+        }
         if self.act == Act::Dizzy {
             self.play.caught = false;
             return;
@@ -830,11 +955,6 @@ impl Pet {
                 self.record(FIVES, n, w);
                 self.play.prize = n >= 3;
                 self.set(Act::Hop, 1.0);
-            }
-            Act::Hide => {
-                // Nobody found it.
-                self.puff(Kind::Confetti(0), 8, 100.0);
-                self.set(Act::Wave, 2.0);
             }
             _ => return false,
         }
@@ -1008,23 +1128,88 @@ mod tests {
     #[test]
     fn hidden_pet_can_be_found_or_wins() {
         let mut w = desktop();
-        for (find, seed) in [(true, 1), (true, 2), (false, 3)] {
+        for seed in 1..=30 {
+            let find = seed % 3 > 0;
             let mut p = pet(seed);
             p.hide_away(&w);
-            let x = p.x;
             run(&mut p, &mut w, 2.1, |_, _| (50.0, 50.0));
-            assert!(p.act == Act::Hide && (p.x - x).abs() > 60.0 && p.sunk() > 30);
-            assert!(!p.hit(p.x, p.y - 20.0), "out of sight");
-            // Peeks out from time to time.
-            let shown = (0..60 * 4).filter(|_| {
-                p.update(&w, DT);
-                p.sunk() < 12
-            });
-            assert!(shown.count() > 60);
-            let (acts, _) = run(&mut p, &mut w, 32.0, |_, p| if find { (p.x, p.y - 10.0) } else { (50.0, 50.0) });
-            assert_eq!(acts.contains(&Act::Wave) && acts[1] == Act::Wave, !find, "{acts:?}");
-            assert_eq!(p.sunk(), 0);
+            assert!(p.act == Act::Hide && p.sunk() > 30);
+            let c = p.center();
+            assert!(!p.hit(c.0, c.1), "out of sight");
+            // Some peeks later it is caught, or never is.
+            run(&mut p, &mut w, 9.0, |_, _| (50.0, 50.0));
+            let (acts, _) = run(&mut p, &mut w, 45.0, |_, p| if find { p.center() } else { (50.0, 50.0) });
+            let end = acts.iter().find(|a| matches!(a, Act::Hop | Act::Wave));
+            assert_eq!(end, Some(if find { &Act::Hop } else { &Act::Wave }), "{acts:?}");
+            assert!(p.sunk() == 0 && p.play.after.is_none());
         }
+    }
+
+    /// Every edge gets its turn, always a new place, and the pet never slides in plain sight.
+    #[test]
+    fn peeks_out_of_every_edge() {
+        use crate::world::Edge;
+        for side in [None, Some(Edge::Left), Some(Edge::Right)] {
+            let (mut ways, mut windows) = ([0; 4], 0);
+            for seed in 1..=20 {
+                let mut w = desktop();
+                w.menu = 33.0;
+                w.windows.insert(0, Win { id: 1, pid: 1, rect: Rect::new(900.0, 500.0, 500.0, 400.0) });
+                if let Some(e) = side {
+                    w.put_dock(w.screens[0], e, 74.0, 700.0, 33.0, (48.0, 0.0));
+                }
+                w.rebuild();
+                let mut p = pet(seed);
+                if side.is_some() {
+                    (p.y, p.support) = (1117.0, Some(Support::Floor));
+                }
+                p.hide_away(&w);
+                let (mut spots, mut out): (Vec<(f64, f64)>, bool) = (vec![], false);
+                while p.act == Act::Hide {
+                    // The cursor waits next to where it was seen last.
+                    w.cursor = spots.last().map_or((50.0, 50.0), |s| (s.0 + 120.0, s.1));
+                    let at = (p.x, p.y);
+                    p.update(&w, DT);
+                    let shown = p.act == Act::Hide && p.sunk() < 12 && p.t > 1.0;
+                    assert!(!shown || (p.x, p.y) == at);
+                    if shown && !out {
+                        let (n, c) = (p.play.nook, p.center());
+                        assert!(c.0 > 0.0 && c.0 < 1728.0 && c.1 > 33.0 && c.1 < 1117.0, "{n:?}");
+                        let covered = w.windows[0].rect.contains(c.0, c.1) && n.on == Some(Support::Window(2));
+                        assert!(!covered, "peeks out over a window in front: {n:?}");
+                        ways[n.way as usize] += 1;
+                        windows += (n.way != Way::Up && n.on.is_some()) as u32;
+                        spots.push((p.x, p.y));
+                    }
+                    out = shown;
+                }
+                let new = |s: &[(f64, f64)]| (s[0].0 - s[1].0).hypot(s[0].1 - s[1].1) > 60.0;
+                assert!(spots.len() >= 8 && spots.windows(2).all(new), "{spots:?}");
+            }
+            println!("{side:?}: up, left, down, right {ways:?}, window sides {windows}");
+            assert!(ways.iter().all(|n| *n >= 10) && windows >= 10, "{ways:?} {windows}");
+        }
+    }
+
+    /// The window it hides behind moves, then closes.
+    #[test]
+    fn hides_behind_a_moving_window() {
+        let mut w = desktop();
+        let mut p = pet(1);
+        p.hide_away(&w);
+        run(&mut p, &mut w, 2.5, |_, _| (50.0, 50.0));
+        p.play.nook = Nook { x: 1000.0, y: 600.0, way: Way::Right, on: Some(Support::Window(2)) };
+        (p.x, p.y, p.support, p.anchor) = (1000.0, 600.0, None, None);
+        p.update(&w, DT);
+        let r = &mut w.windows[0].rect;
+        (r.x0, r.x1, r.y0, r.y1) = (r.x0 + 50.0, r.x1 + 50.0, r.y0 + 20.0, r.y1 + 20.0);
+        w.rebuild();
+        p.update(&w, DT);
+        assert_eq!((p.x, p.y), (1050.0, 620.0));
+        w.windows.clear();
+        w.rebuild();
+        run(&mut p, &mut w, 6.0, |_, _| (50.0, 50.0));
+        assert!(p.act != Act::Hide && p.support == Some(Support::Dock), "{:?} {:?}", p.act, p.support);
     }
 
     #[test]

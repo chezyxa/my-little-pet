@@ -202,7 +202,7 @@ impl Act {
     pub fn grounded(self) -> bool {
         !matches!(
             self,
-            Act::Jump | Act::Fall | Act::Umbrella | Act::Held | Act::Climb | Act::Balloon
+            Act::Jump | Act::Fall | Act::Umbrella | Act::Held | Act::Climb | Act::Balloon | Act::Hide
         )
     }
 }
@@ -401,6 +401,10 @@ impl Pet {
         let s = self.scale;
         if self.act == Act::Climb && !self.leaping() {
             (self.x - self.climb.1 * 8.0 * s, self.y)
+        } else if self.act == Act::Hide {
+            // The part that sticks out.
+            let (dx, dy) = self.play.nook.way.out();
+            (self.x + dx * 6.0 * s, self.y + dy * 6.0 * s)
         } else {
             (self.x, self.y - 8.0 * s)
         }
@@ -1061,6 +1065,7 @@ impl Pet {
             Act::Jump | Act::Fall | Act::Umbrella => self.air(w, dt),
             Act::Climb => self.climbing(w, dt),
             Act::Balloon => self.floating(w, dt),
+            Act::Hide => self.hiding(w, dt),
             _ => self.ground(w, dt),
         }
         self.on_edge = matches!(self.support, Some(Support::Window(_) | Support::Dock));
@@ -1101,6 +1106,16 @@ impl Pet {
             let k = (self.clock * 0.5).sin();
             (k * 2.0, 0.0)
         };
+        if self.act == Act::Hide {
+            // The head is turned, so the eyes are too.
+            let (x, y) = self.look;
+            self.look = match self.play.nook.way {
+                play::Way::Up => (x, y),
+                play::Way::Left => (y, -x),
+                play::Way::Down => (-x, -y),
+                play::Way::Right => (-y, x),
+            };
+        }
         // Petting: the cursor moves over the body without a button pressed.
         let (mx, my) = w.cursor;
         if self.hit(mx, my) && self.play.toy.is_none() {
@@ -1209,7 +1224,6 @@ impl Pet {
                     self.x = (self.x + v * dt).clamp(l.min(self.x), r.max(self.x));
                 }
             }
-            Act::Hide => self.sneak(dt),
             Act::Home | Act::Build if !self.at_house(w) => return self.set(Act::Idle, 0.5),
             Act::Kick => {
                 if self.t > 0.2 && self.ball.active && !self.ball.held {
