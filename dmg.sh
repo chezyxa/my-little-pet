@@ -14,7 +14,7 @@ cat > "$stage/READ ME FIRST.txt" <<'T'
    developer certificate and Apple has not checked it. Click Done.
 3. Open System Settings > Privacy & Security, scroll down to the line about
    "My little pet" and click Open Anyway. You need to do this only once
-   for each version.
+   for each version you download by hand.
 
 Do this only if you trust the project. The source code is open, and you can
 build the app yourself instead: https://github.com/chezyxa/my-little-pet

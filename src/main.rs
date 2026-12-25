@@ -17,6 +17,7 @@ mod skins_menu;
 mod snail;
 mod sound;
 mod sys;
+mod update;
 mod world;
 
 fn main() {
@@ -25,6 +26,11 @@ fn main() {
         (Some("--sheet"), Some(path)) => sheet::write(path),
         (Some("--bits"), Some(path)) => sheet::bits(path),
         (Some("--icon"), Some(path)) => sheet::icon(path, pet::Costume::None),
+        (Some("--version"), _) => {
+            println!("{}", update::CURRENT);
+            Ok(())
+        }
+        (Some("--update"), _) => update::cli().map_err(std::io::Error::other),
         (Some("--check" | "--preview"), _) => skins_cli::run(&args),
         _ => {
             app::run();

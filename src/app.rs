@@ -11,6 +11,7 @@ use crate::sheet;
 use crate::skins::{self, Library};
 use crate::skins_menu;
 use crate::sys::{self, Poller};
+use crate::update::{self, Updater};
 use crate::world::{Support, World};
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
@@ -278,6 +279,9 @@ mod tag {
     pub const OPEN_LOGIN: isize = 17;
     pub const OPEN_SITE: isize = 18;
     pub const OPEN_DIR: isize = 19;
+    /// Look for a new version, or install the one found.
+    pub const UPDATE: isize = 26;
+    pub const UPDATES: isize = 27;
     pub const QUIET_MENU: isize = 20;
     pub const QUIET_HOUR: isize = 21;
     pub const QUIET_EVENING: isize = 22;
@@ -315,6 +319,7 @@ struct App {
     yard: yard::Yard,
     aide: Aide,
     helper: helper::Helper,
+    updater: Updater,
     items: Vec<Retained<NSMenuItem>>,
     skins: Library,
     /// The settings window, once it has been opened.
@@ -421,6 +426,7 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
         item(&m, a.label(), tag::ACCESSORY + i as isize);
     }
     line(&menu);
+    item(&menu, "", tag::UPDATE);
     item(&menu, "Settings…", tag::SETTINGS);
     if let Some(i) = items.borrow().last() {
         i.setKeyEquivalent(ns_string!(","));
@@ -496,6 +502,7 @@ impl App {
             yard,
             aide: Aide::new(cfg.quiet_until, cfg.tea_at),
             helper: helper::Helper::new(),
+            updater: Updater::default(),
             items,
             skins: Library::default(),
             prefs: None,
@@ -515,6 +522,7 @@ impl App {
             logged: None,
             cfg,
         };
+        update::tidy();
         app.body.resize(app.cfg.scale);
         app.ball.resize(app.cfg.scale);
         app.load_skins();
@@ -530,6 +538,11 @@ impl App {
             i.setState(if self.is_on(t) { NSControlStateValueOn } else { NSControlStateValueOff });
             if t == tag::NOTE_OFF {
                 i.setHidden(self.cfg.note.is_empty());
+            }
+            if t == tag::UPDATE {
+                // The menu mentions updates only when there is one.
+                i.setHidden(self.updater.found.is_none());
+                i.setTitle(&NSString::from_str(&self.updater.button()));
             }
         }
         self.refresh_prefs();
@@ -572,6 +585,12 @@ impl App {
                 self.pet.throw_ball(cx, cy + 40.0);
             }
             tag::FORGET => self.pet.character.reset(),
+            tag::UPDATE => {
+                self.updater.press();
+                // Show how it goes.
+                self.open_prefs_at(prefs::ABOUT);
+            }
+            tag::UPDATES => self.cfg.updates = !self.cfg.updates,
             tag::AUTO => {
                 self.cfg.auto = !self.cfg.auto;
                 self.pet.auto_costume = self.cfg.auto;
@@ -735,6 +754,7 @@ impl App {
                 }
             }
             self.help(now);
+            self.update(now);
             self.pet.character.observe(now, &self.world);
             if self.prefs_open() {
                 self.refresh_prefs();

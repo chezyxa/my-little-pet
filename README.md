@@ -12,13 +12,23 @@ A pixel desktop pet for macOS, written in Rust. It walks along the Dock and your
 1. Open the file and drag **My little pet** onto **Applications**.
 2. Open the app. **macOS will block the first launch** and say it could not verify the app. Click **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down to the message about My little pet and click **Open Anyway**.
-   This is needed once for each version you download.
+   This is needed once for each version you download by hand; updates from inside the app do not need it.
 
 Why the warning: the app is not signed with a paid Apple developer certificate, and Apple has not checked it.
 By clicking **Open Anyway** you are trusting this project, so do it only if you are comfortable with that.
 If not, read the code and build the app yourself; an app built on your own Mac opens without the warning.
 
 The app asks for no permissions such as Accessibility or Screen Recording.
+
+## Updates
+
+Once a day the app asks GitHub which version is the latest. If there is a newer one, the pet carries a parcel around and the menu
+offers **Update to … and Restart**. Nothing is downloaded until you click it. You can also check by hand or turn the daily check off
+in **Settings > About**.
+
+The update is downloaded over HTTPS from the [releases](https://github.com/chezyxa/my-little-pet/releases) of this repository.
+Before replacing itself, the app checks that the new copy is undamaged, has the promised version and starts on your Mac.
+There is no separate signature by the author, so an update is as trustworthy as this GitHub repository.
 
 ## Build from source
 
@@ -123,7 +133,9 @@ Progress is in **Settings > Collection** and is stored in `home.txt`.
 
 ## Privacy
 
-The app does not use the network at all. The pet sees window frames and which app they belong to, the name of the active app, whether a running app is a game (from its App Store category),
+The only network use is updates: a request to github.com once a day (it can be turned off) and the download you agree to. GitHub sees your IP address, as with any visit; nothing about you, the Mac or the pet is sent.
+
+The pet sees window frames and which app they belong to, the name of the active app, whether a running app is a game (from its App Store category),
 the number of key presses (never the keys themselves), battery charge and system load.
 It asks for no macOS permissions such as Accessibility or Screen Recording: window titles and contents are out of its reach.
 The character is stored in `character.txt` next to the settings: just the traits, the number of days together and the current day's
@@ -146,6 +158,7 @@ totals (hours and counts). It holds no activity log, app names or event times, a
 | `src/snail.rs` | the snail |
 | `src/aide.rs`, `src/app/helper.rs` | quiet mode, tea timer, breaks and sign: logic and windows |
 | `src/app/prefs.rs` | the settings window |
+| `src/update.rs` | updates from GitHub Releases |
 | `src/sound.rs`, `src/autostart.rs` | synthesised sounds and launch at login |
 | `src/sys.rs` | polling macOS (FFI) |
 | `src/app.rs` | transparent windows, menu, mouse, main loop |

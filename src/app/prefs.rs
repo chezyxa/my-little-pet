@@ -13,6 +13,8 @@ const H: f64 = 430.0;
 /// Right edge of the captions and left edge of the controls.
 const CAPTION: f64 = 146.0;
 const LEFT: f64 = 158.0;
+/// The number of the About page.
+pub const ABOUT: isize = 5;
 const WIDTH: f64 = W - LEFT - 28.0;
 
 pub const SIZES: [(isize, &str); 4] = [(2, "Small"), (3, "Medium"), (4, "Large"), (6, "Huge")];
@@ -193,6 +195,7 @@ pub struct Prefs {
     spots: Vec<Retained<NSTextField>>,
     shelf: Retained<NSScrollView>,
     gifts: Retained<NSTextField>,
+    version: Retained<NSTextField>,
 }
 
 impl Prefs {
@@ -343,10 +346,17 @@ impl Prefs {
             l
         };
         line(&mut a, "My little pet", 1, false).setFont(Some(&NSFont::boldSystemFontOfSize(14.0)));
-        line(&mut a, concat!("Version ", env!("CARGO_PKG_VERSION")), 1, true);
-        a.y += 8.0;
+        let version = line(&mut a, "", 1, true);
+        a.y += 6.0;
+        a.row(0.0, &[("Check for Updates", tag::UPDATE)]);
+        a.check("Check for updates once a day", tag::UPDATES, "");
+        if let Some(b) = a.buttons.last() {
+            b.sizeToFit();
+            b.setFrameOrigin(NSPoint::new((W - b.frame().size.width) / 2.0, b.frame().origin.y));
+        }
+        a.y += 6.0;
         line(&mut a, "A fan project made for fun. Not affiliated with, endorsed by, or sponsored by Anthropic or any other brand. All names and trademarks belong to their respective owners.", 3, true);
-        a.y += 14.0;
+        a.y += 10.0;
         let from = a.buttons.len();
         a.row(0.0, &[("Project on GitHub", tag::OPEN_SITE), ("Open Settings Folder", tag::OPEN_DIR)]);
         let row = &a.buttons[from..];
@@ -387,7 +397,7 @@ impl Prefs {
         win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
         win.setContentSize(NSSize::new(W, H));
         win.center();
-        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, finds, found, spots, shelf, gifts }
+        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, finds, found, spots, shelf, gifts, version }
     }
 
     /// Fills the wardrobe: costumes, costumes from files, accessories.
@@ -527,6 +537,15 @@ impl App {
                 tag::TEA_OFF => b.setEnabled(left.is_some() || self.aide.ready),
                 tag::QUIET_OFF => b.setEnabled(self.aide.quiet_until > unix),
                 tag::NOTE_OFF => b.setEnabled(!self.cfg.note.is_empty()),
+                tag::UPDATE => {
+                    b.setEnabled(!self.updater.busy());
+                    let title = self.updater.button();
+                    if b.title().to_string() != title || b.frame().origin.x == 0.0 {
+                        b.setTitle(&NSString::from_str(&title));
+                        b.sizeToFit();
+                        b.setFrameOrigin(NSPoint::new((W - b.frame().size.width) / 2.0, b.frame().origin.y));
+                    }
+                }
                 tag::OPEN_LOGIN => b.setHidden(login != State::Waiting),
                 tag::LOGIN => b.setEnabled(login != State::Unavailable),
                 _ => {}
@@ -556,6 +575,7 @@ impl App {
         });
         set(&p.traits, &self.pet.character.lines().join("\n"));
         set(&p.days, &self.pet.character.together());
+        set(&p.version, &self.updater.words());
         let kinds = self.yard.distinct();
         let lucky = Spot::lucky(self.world.month, self.world.day);
         set(&p.found, &format!("Found {kinds} of {}. Lucky place today: {}.", finds::ALL.len(), lucky.label()));
@@ -589,6 +609,13 @@ impl App {
                 pic.setToolTip(Some(&tip));
                 name.setToolTip(Some(&tip));
             }
+        }
+    }
+
+    pub(super) fn open_prefs_at(&mut self, page: isize) {
+        self.open_prefs();
+        if let Some(p) = &self.prefs {
+            p.tabs.setSelectedTabViewItemIndex(page);
         }
     }
 

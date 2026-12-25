@@ -6,6 +6,7 @@ use crate::art::extras;
 use crate::autostart::{self, State};
 use crate::pet::{Nudge, Pep};
 use crate::sound::{Sfx, Sounds};
+use crate::update::Outcome;
 
 pub const TEA: [isize; 4] = [5, 15, 25, 45];
 
@@ -140,6 +141,27 @@ impl App {
         }
     }
 
+    /// Once a second: news about updates. The first minute is for the Mac to start up and get online.
+    pub(super) fn update(&mut self, now: f64) {
+        let was = (self.updater.busy(), self.cfg.update_at);
+        let r = self.updater.second(self.cfg.updates && now > 60.0, &mut self.cfg.update_at, Self::unix());
+        if self.cfg.update_at != was.1 {
+            self.cfg.save();
+        }
+        if self.updater.busy() != was.0 {
+            self.refresh_menu();
+        }
+        match r {
+            Outcome::Nothing => {}
+            // The pet carries a parcel around: something has arrived.
+            Outcome::Found => self.aide.add(Nudge::Parcel, self.last),
+            Outcome::Restart(app) => {
+                update::start_after_exit(&app);
+                self.command(tag::QUIT);
+            }
+        }
+    }
+
     /// Bring the tea as soon as the pet is home, visible and not being held.
     fn offer_tea(&mut self) {
         if !self.aide.ready {
@@ -271,6 +293,7 @@ impl App {
             tag::SOUNDS => self.cfg.sounds,
             tag::REMIND => self.cfg.remind,
             tag::AUTO_QUIET => self.cfg.auto_quiet,
+            tag::UPDATES => self.cfg.updates,
             tag::LOGIN => matches!(self.helper.login, Some(State::On | State::Waiting)),
             _ => false,
         }
