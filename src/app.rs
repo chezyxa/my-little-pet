@@ -8,7 +8,6 @@ use crate::character::{self, Character};
 use crate::config::{self, Config};
 use crate::pet::play::Toy;
 use crate::pet::{Accessory, Act, Costume, Pet, Trick};
-use crate::sheet;
 use crate::skins::{self, Library};
 use crate::skins_menu;
 use crate::sys::{self, Poller};
@@ -28,6 +27,7 @@ use std::ptr::NonNull;
 use std::rc::Rc;
 use std::time::Instant;
 
+mod hatch;
 mod helper;
 mod prefs;
 mod toys;
@@ -37,6 +37,9 @@ mod yard;
 enum Who {
     Pet,
     Ball,
+    /// Before the pet hatches.
+    Egg,
+    Lamp,
 }
 
 enum Input {
@@ -116,10 +119,10 @@ define_class!(
         /// A button, checkbox or field in the settings window.
         #[unsafe(method(press:))]
         fn press(&self, c: &NSControl) {
-            if c.tag() != tag::FORGET_ASK {
+            if c.tag() != tag::NEW_LIFE_ASK {
                 push(Input::Menu(c.tag()));
-            } else if prefs::ask_forget(self.mtm()) {
-                push(Input::Menu(tag::FORGET));
+            } else if prefs::ask_new_life(self.mtm()) {
+                push(Input::Menu(tag::NEW_LIFE));
             }
         }
         /// The control's tag is the first one of its group.
@@ -271,7 +274,7 @@ mod tag {
     pub const CALL: isize = 3;
     pub const BALL: isize = 4;
     pub const SETTINGS: isize = 6;
-    pub const FORGET_ASK: isize = 7;
+    pub const NEW_LIFE_ASK: isize = 7;
     pub const NOTE: isize = 10;
     pub const NOTE_OFF: isize = 11;
     pub const SOUNDS: isize = 12;
@@ -311,7 +314,7 @@ mod tag {
     pub const GAME: isize = 370;
     pub const SIZE: isize = 400;
     pub const SIZE_END: isize = 420;
-    pub const FORGET: isize = 539;
+    pub const NEW_LIFE: isize = 539;
 }
 
 struct App {
@@ -324,6 +327,8 @@ struct App {
     ball: Overlay,
     yard: yard::Yard,
     toys: toys::Toys,
+    /// The egg of the first launch, until its shell is gone.
+    nursery: Option<hatch::Nursery>,
     /// The toy the menu shows as taken.
     toy: Option<Toy>,
     /// `PET_PLAY=20`: take every toy in turn with a make-believe cursor, 20 seconds each.
@@ -455,27 +460,9 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
     (menu, items.into_inner())
 }
 
-/// The pet's silhouette with cut-out eyes. macOS tints a template image itself: for a light bar,
-/// a dark one, or an open menu.
-fn icon_pixels() -> (i32, i32, Vec<crate::canvas::Rgba>) {
-    let mut c = art::pet_canvas();
-    sheet::portrait(&mut c, Costume::None);
-    let eye = crate::canvas::color('k');
-    let (w, h, z) = (26, 18, 2);
-    let mut px = Vec::with_capacity((w * h * z * z) as usize);
-    for y in 0..h * z {
-        for x in 0..w * z {
-            let (sx, sy) = (art::W / 2 - w / 2 + x / z, art::H - art::FEET_FROM_BOTTOM - h + 1 + y / z);
-            let q = c.px[(sy * art::W + sx) as usize];
-            // Only alpha matters; the translucent outline would blur the shape.
-            px.push(if q[3] == 255 && Some(q) != eye { [0, 0, 0, 255] } else { [0; 4] });
-        }
-    }
-    (w * z, h * z, px)
-}
-
+/// The egg from the app icon. macOS tints a template image itself: for a light bar, a dark one, or an open menu.
 fn status_icon() -> Option<Retained<NSImage>> {
-    let (w, h, px) = icon_pixels();
+    let (w, h, px) = art::egg::mark(2);
     let img = Image::new(&px, w, h)?;
     let size = NSSize::new(w as f64 / 2.0, h as f64 / 2.0);
     let icon = NSImage::initWithCGImage_size(NSImage::alloc(), unsafe { img.0.as_ref() }, size);
@@ -507,7 +494,11 @@ impl App {
             b.setToolTip(Some(ns_string!("My little pet")));
         }
         status.setMenu(Some(&menu));
-        let yard = yard::Yard::new(mtm, cfg.scale);
+        let mut yard = yard::Yard::new(mtm, cfg.scale);
+        let egg = hatch::expected();
+        if egg.is_none() {
+            yard.recall_birth(pet.character.days());
+        }
         MENU.set(Some(menu));
 
         let mut app = App {
@@ -519,6 +510,7 @@ impl App {
             ball: Overlay::new(mtm, Who::Ball, art::ball_canvas()),
             yard,
             toys: toys::Toys::new(mtm, cfg.scale),
+            nursery: egg.map(|e| hatch::Nursery::new(mtm, e, cfg.scale)),
             toy: None,
             plays: std::env::var("PET_PLAY").ok().map(|s| s.parse().unwrap_or(20.0)),
             aide: Aide::new(cfg.quiet_until, cfg.tea_at),
@@ -592,6 +584,11 @@ impl App {
 
     fn command(&mut self, t: isize) {
         let (cx, cy) = self.world.cursor;
+        if self.unborn() && matches!(t, tag::CALL | tag::BALL | tag::TOY..=tag::SEEK | tag::TRICK..tag::SIZE) {
+            // Nobody is there to do it yet, but the egg heard.
+            self.hidden = false;
+            return self.nudge_egg();
+        }
         match t {
             tag::QUIT => {
                 self.pet.character.save();
@@ -614,7 +611,7 @@ impl App {
             }
             tag::FIVE => self.pet.high_five(&self.world),
             tag::SEEK => self.pet.hide_away(&self.world),
-            tag::FORGET => self.pet.character.reset(),
+            tag::NEW_LIFE => self.new_life(),
             tag::UPDATE => {
                 self.updater.press();
                 // Show how it goes.
@@ -758,6 +755,10 @@ impl App {
             // Poses change 12 times a second, so drawing more often is pointless.
             1.0 / 15.0
         };
+        let pause = match &self.nursery {
+            Some(n) if !self.hidden => if n.lively() { 1.0 / 60.0 } else { 1.0 / 15.0 },
+            _ => pause,
+        };
         // Clicks in the settings window must not wait for a sleeping pet.
         let pause = if self.prefs_open() { pause.min(1.0 / 15.0) } else { pause };
         self.calm = pause > 0.02;
@@ -809,6 +810,7 @@ impl App {
                 Input::Menu(t) => self.command(t),
                 Input::Note(n) => self.set_note(n),
                 Input::Download => self.downloaded(),
+                Input::Down(who @ (Who::Egg | Who::Lamp)) => self.lamp_click(who),
                 Input::Down(who) => {
                     let (x, y) = self.world.cursor;
                     self.held = Some((who, x, y, now));
@@ -826,6 +828,12 @@ impl App {
             self.render_note(false);
             self.yard.hide();
             self.toys.hide();
+            if let Some(n) = &mut self.nursery {
+                n.hide();
+            }
+            return;
+        }
+        if self.nurse(now) {
             return;
         }
         let buttons = NSEvent::pressedMouseButtons();
@@ -899,6 +907,7 @@ impl App {
                     self.pet.ball.vx = 140.0;
                 }
             }
+            Who::Egg | Who::Lamp => {}
             Who::Pet if self.pet.act == Act::Held => self.pet.release(),
             Who::Pet => {
                 let (cx, cy) = self.world.cursor;
@@ -930,6 +939,7 @@ impl App {
                 (b.x, b.y) = (cx, cy + 5.0 * self.pet.scale);
                 self.ball_prev = (cx, cy);
             }
+            Who::Egg | Who::Lamp => {}
         }
     }
 
@@ -1009,13 +1019,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_icon_is_a_two_tone_silhouette_with_eyes() {
-        let (w, h, px) = icon_pixels();
+    fn status_icon_is_one_tone_with_two_eyes() {
+        let (w, h, px) = art::egg::mark(2);
+        assert_eq!((w, h, px.len()), (32, 32, 1024));
         assert!(px.iter().all(|p| *p == [0, 0, 0, 255] || *p == [0; 4]));
-        let row = |y: i32| (0..w).map(|x| if px[(y * w + x) as usize][3] > 0 { '#' } else { '.' }).collect::<String>();
-        let art: Vec<_> = (0..h).step_by(2).map(row).collect();
-        println!("{}", art.join("\n"));
-        // Somewhere two holes are surrounded by the body.
-        assert!(art.iter().any(|r| r.trim_matches('.').split('#').filter(|s| !s.is_empty()).count() == 2));
+        // The eyes are two separate marks in the gap.
+        let row: String = (0..w).map(|x| if px[(17 * w + x) as usize][3] > 0 { '#' } else { '.' }).collect();
+        assert_eq!(row.split('.').filter(|s| !s.is_empty()).count(), 2, "{row}");
     }
 }

@@ -622,6 +622,20 @@ impl Pet {
         }
     }
 
+    /// Out of the egg, for the first time.
+    pub fn hatch(&mut self, x: f64, y: f64, on: Support) {
+        (self.x, self.y, self.vx, self.vy) = (x, y, 0.0, 0.0);
+        (self.support, self.anchor, self.ignore) = (Some(on), None, None);
+        // Let the owner see who it is before it dresses up.
+        self.outfit_in = 90.0;
+        self.particles.clear();
+        for c in 0..6 {
+            self.puff(Kind::Confetti(c), 3, 140.0);
+        }
+        self.puff(Kind::Star, 8, 90.0);
+        self.set(Act::Hop, 2.4);
+    }
+
     pub fn call_to(&mut self, x: f64, y: f64) {
         self.x = x;
         self.y = y;

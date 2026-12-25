@@ -267,7 +267,7 @@ impl Prefs {
 
         let mut c = page();
         c.caption("History:");
-        let days = c.text("", 1, false);
+        let days = c.text("", 2, false);
         c.text("The character grows out of your habits: when you work, what you do and how you treat the pet. It settles in about a month. Only the traits are stored, not what you did.", 3, true);
         c.y += 12.0;
         c.caption("Your pet is:");
@@ -275,7 +275,7 @@ impl Prefs {
         c.caption("Games:");
         let records = c.text("", 2, false);
         c.y = H - 44.0;
-        c.row(LEFT, &[("Start Over…", tag::FORGET_ASK)]);
+        c.row(LEFT, &[("Start a New Life…", tag::NEW_LIFE_ASK)]);
 
         let mut v = page();
         v.y = 16.0;
@@ -482,13 +482,13 @@ fn save(v: &NSView, path: &str) {
 }
 
 /// Runs its own loop, so it is called straight from the button, outside the main loop.
-pub fn ask_forget(mtm: MainThreadMarker) -> bool {
+pub fn ask_new_life(mtm: MainThreadMarker) -> bool {
     let a = NSAlert::new(mtm);
-    a.setMessageText(ns_string!("Start the character over?"));
-    a.setInformativeText(ns_string!("The pet will forget its habits and the days you have spent together. This cannot be undone. The house and the collection stay."));
+    a.setMessageText(ns_string!("Start a new life?"));
+    a.setInformativeText(ns_string!("The pet turns back into an egg and starts from nothing. It loses:\n\n• its age and the days you have spent together\n• its character and habits\n• the house and the flower\n• the whole collection\n• game records and learned tricks\n\nSettings and costumes stay. The app has no way back, but a copy of the old life is kept in the “past lives” folder next to the settings."));
     // Cancel comes first, so Return is harmless.
     a.addButtonWithTitle(ns_string!("Cancel"));
-    a.addButtonWithTitle(ns_string!("Start Over")).setHasDestructiveAction(true);
+    a.addButtonWithTitle(ns_string!("Start a New Life")).setHasDestructiveAction(true);
     a.window().setLevel(26);
     a.runModal() == NSAlertSecondButtonReturn
 }
@@ -577,7 +577,8 @@ impl App {
             "Off.".into()
         });
         set(&p.traits, &self.pet.character.lines().join("\n"));
-        set(&p.days, &self.pet.character.together());
+        let age = self.yard.age().filter(|_| !self.unborn()).map_or("Still in the egg".into(), crate::home::age_words);
+        set(&p.days, &format!("{age}\n{}", self.pet.character.together()));
         set(&p.records, &self.records());
         set(&p.version, &self.updater.words());
         let kinds = self.yard.distinct();

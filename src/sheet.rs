@@ -7,13 +7,6 @@ use crate::places::Place as At;
 use crate::world::{Support, World};
 use std::io::Write;
 
-pub fn portrait(c: &mut Canvas, costume: Costume) {
-    let mut p = Pet::new(0.0, 0.0, 3.0, 1);
-    p.act = Act::Idle;
-    p.costume = costume;
-    art::draw(c, &p, &World::default());
-}
-
 pub fn bmp(path: &str, w: i32, h: i32, px: &[[u8; 4]]) -> std::io::Result<()> {
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
     let size = (w * h * 4) as u32;
@@ -34,19 +27,9 @@ pub fn bmp(path: &str, w: i32, h: i32, px: &[[u8; 4]]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Portrait for the app icon.
-pub fn icon(path: &str, costume: Costume) -> std::io::Result<()> {
-    let mut c = art::pet_canvas();
-    portrait(&mut c, costume);
-    let (n, z) = (32, 32);
-    let mut out = vec![[0u8; 4]; (n * z * n * z) as usize];
-    for y in 0..n * z {
-        for x in 0..n * z {
-            let (sx, sy) = (art::W / 2 - n / 2 + x / z, art::H - art::FEET_FROM_BOTTOM - 25 + y / z);
-            out[(y * n * z + x) as usize] = c.px[(sy * art::W + sx) as usize];
-        }
-    }
-    bmp(path, n * z, n * z, &out)
+/// The app icon.
+pub fn icon(path: &str) -> std::io::Result<()> {
+    bmp(path, 1024, 1024, &art::egg::icon(1024))
 }
 
 /// All little scenes at four moments each, one scene per half row.
@@ -209,6 +192,29 @@ fn home_rows(out: &mut Vec<[u8; 4]>, w: i32) -> i32 {
         (p.costume, p.act, p.play.score) = (Costume::Wizard, Act::Hop, 128);
         cell(&|c| art::draw(c, &p, &World::default()));
     }
+    for (warm, lit) in [(0.0, false), (0.4, true), (0.7, false), (0.9, true)] {
+        let mut e = crate::egg::Egg::new(warm);
+        (e.lit, e.t) = (lit, 1.0);
+        if warm == 0.7 {
+            e.step((0.0, 0.0), (0.0, 0.0), 3.0, 0.0);
+            e.nudge();
+        }
+        cell(&|c| crate::art::egg::egg(c, &e));
+    }
+    for t in [0.15, 0.5] {
+        cell(&|c| crate::art::egg::shards(c, t));
+    }
+    cell(&|c| crate::art::egg::lamp(c));
+    cell(&|c| {
+        // The light is taller than a cell, so it stands lower on its own canvas.
+        let mut l = crate::art::egg::light_canvas();
+        crate::art::egg::light(&mut l, true);
+        for y in 0..l.h.min(c.h - 24) {
+            for x in 0..l.w {
+                c.px[((y + 24) * c.w + x + 30) as usize] = l.px[(y * l.w + x) as usize];
+            }
+        }
+    });
     for stage in 1..=HOUSE_DONE {
         let decor = if stage < HOUSE_DONE { [None; 3] } else { [Some(19), Some(17), Some(10)] };
         cell(&|c| yard::house(c, HouseLook { stage, decor, ..Default::default() }));

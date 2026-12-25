@@ -144,6 +144,13 @@ pub fn hhmm(t: i64) -> String {
     format!("{}:{:02}", tm.tm_hour, tm.tm_min)
 }
 
+/// "2026-12-25 14.05" in local time, good for a folder name.
+pub fn stamp(t: i64) -> String {
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&(t as libc::time_t), &mut tm) };
+    format!("{}-{:02}-{:02} {:02}.{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min)
+}
+
 /// Sign text: one line, no control characters, at most 120 characters.
 pub fn tidy(s: &str) -> String {
     let s: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();

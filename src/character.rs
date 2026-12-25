@@ -246,9 +246,9 @@ impl Character {
         }
     }
 
-    pub fn reset(&mut self) {
-        *self = Character { path: self.path.take(), saved_at: self.saved_at, ..Default::default() };
-        self.save();
+    /// Days lived together before today.
+    pub fn days(&self) -> f64 {
+        self.days
     }
 
     /// Once a second. `now` is monotonic seconds.
@@ -673,11 +673,6 @@ mod tests {
         std::fs::write(&path, b"owl=NaN\ncoder=1e999\ntrust=-50\nroam\n\xff\xfe=1\nplayful= 0.5 \nmusical=oops").unwrap();
         let g = Character::load(path.clone());
         assert_eq!(g.traits, Traits { trust: WARIEST, playful: 0.5, ..Default::default() });
-
-        d.reset();
-        let e = Character::load(path.clone());
-        assert_eq!((e.traits, e.days), (Traits::default(), 0.0));
-        assert_eq!(d.path.as_deref(), Some(path.as_path()));
 
         // Saves itself every few minutes.
         d.traits.coder = 0.7;

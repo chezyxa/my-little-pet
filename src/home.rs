@@ -66,6 +66,8 @@ pub enum Event {
     Best(usize, u32),
     /// One more try at a trick.
     Lesson(usize),
+    /// Out of the egg.
+    Born,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -129,6 +131,7 @@ impl Nest {
 pub struct Home {
     path: Option<PathBuf>,
     dirty: bool,
+    born: Option<i64>,
     sessions: u32,
     built: i64,
     planted: Option<i64>,
@@ -158,6 +161,7 @@ impl Home {
         let mut h = Home {
             path: None,
             dirty: false,
+            born: None,
             sessions: 0,
             built: 0,
             planted: None,
@@ -173,6 +177,7 @@ impl Home {
             match k.trim() {
                 "sessions" => h.sessions = n.min(SESSIONS as i64) as u32,
                 "built" => h.built = n,
+                "born" => h.born = Some(n),
                 "planted" => h.planted = Some(n),
                 "grown" => h.grown = n.min(1000 * HOUR),
                 "watered" => h.watered = n,
@@ -196,6 +201,9 @@ impl Home {
 
     pub fn text(&self) -> String {
         let mut s = format!("sessions={}\nbuilt={}\n", self.sessions, self.built);
+        if let Some(b) = self.born {
+            s += &format!("born={b}\n");
+        }
         if let Some(p) = self.planted {
             s += &format!("planted={p}\ngrown={}\nwatered={}\n", self.grown, self.watered);
         }
@@ -263,6 +271,7 @@ impl Home {
                 self.found[i] = self.found[i].saturating_add(1);
             }
             Event::Best(i, n) if self.best.get(i).is_some_and(|b| n > *b) => self.best[i] = n,
+            Event::Born => self.born = Some(now),
             Event::Lesson(i) if i < self.skill.len() => self.skill[i] = self.skill[i].saturating_add(1),
             _ => return,
         }
@@ -294,6 +303,20 @@ impl Home {
 
     pub fn count(&self, i: usize) -> u32 {
         self.found[i]
+    }
+
+    /// A pet from before eggs: the birthday is worked out from the days together and the flower.
+    pub fn recall_birth(&mut self, days: f64, now: i64) {
+        if self.born.is_none() {
+            let met = now - days as i64 * 24 * HOUR;
+            self.born = Some(self.planted.map_or(met, |p| p.min(met)));
+            self.dirty = true;
+        }
+    }
+
+    /// Whole days since it hatched; `None` while it is still in the egg.
+    pub fn age_days(&self, now: i64) -> Option<i64> {
+        self.born.map(|b| (now - b).max(0) / (24 * HOUR))
     }
 
     pub fn distinct(&self) -> usize {
@@ -347,6 +370,28 @@ impl Home {
     }
 }
 
+/// The age in words, with the time of life.
+pub fn age_words(days: i64) -> String {
+    let some = |n: i64, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    let (years, months) = (days / 365, days % 365 / 30);
+    let age = match days {
+        0 => return "Hatched today, a newborn".into(),
+        1..60 => some(days, "day"),
+        60..365 => some((days / 30).min(11), "month"),
+        _ if months == 0 => some(years, "year"),
+        _ => format!("{} {}", some(years, "year"), some(months.min(11), "month")),
+    };
+    let stage = match days {
+        ..3 => "a newborn",
+        3..14 => "a toddler",
+        14..45 => "a child",
+        45..120 => "a teenager",
+        120..1000 => "a grown-up",
+        _ => "a wise old pet",
+    };
+    format!("{age} old, {stage}")
+}
+
 /// A corner of the main screen next to the Dock: the right one if it fits, otherwise the left.
 fn house_spot(w: &World, scale: f64) -> Option<House> {
     let mut s = *w.screens.first()?;
@@ -369,6 +414,28 @@ fn house_spot(w: &World, scale: f64) -> Option<House> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn age_grows_and_reads_well() {
+        let day = 24 * HOUR;
+        let mut h = Home::parse("");
+        assert_eq!(h.age_days(100 * day), None);
+        h.apply(Event::Born, 100 * day);
+        assert_eq!((h.age_days(100 * day + 5), h.age_days(103 * day), h.age_days(0)), (Some(0), Some(3), Some(0)));
+        assert_eq!(Home::parse(&h.text()).age_days(103 * day), Some(3));
+        // Nothing changes a birthday that is known.
+        h.recall_birth(50.0, 200 * day);
+        assert_eq!(h.age_days(103 * day), Some(3));
+        // Older pets: whichever trace is older.
+        for (text, days, age) in [("", 4.0, 4), ("planted=8640000", 4.0, 10), ("planted=9417600", 4.0, 4)] {
+            let mut h = Home::parse(text);
+            h.recall_birth(days, 110 * day);
+            assert_eq!(h.age_days(110 * day), Some(age), "{text}");
+        }
+        for (d, s) in [(0, "Hatched today, a newborn"), (1, "1 day old, a newborn"), (13, "13 days old, a toddler"), (75, "2 months old, a teenager"), (364, "11 months old, a grown-up"), (365, "1 year old, a grown-up"), (800, "2 years 2 months old, a grown-up")] {
+            assert_eq!(age_words(d), s);
+        }
+    }
     use crate::world::{Dock, Rect};
 
     const T0: i64 = 1_790_000_000;

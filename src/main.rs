@@ -6,6 +6,7 @@ mod bits;
 mod canvas;
 mod character;
 mod config;
+mod egg;
 mod finds;
 mod home;
 mod pet;
@@ -25,7 +26,7 @@ fn main() {
     let result = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("--sheet"), Some(path)) => sheet::write(path),
         (Some("--bits"), Some(path)) => sheet::bits(path),
-        (Some("--icon"), Some(path)) => sheet::icon(path, pet::Costume::None),
+        (Some("--icon"), Some(path)) => sheet::icon(path),
         (Some("--version"), _) => {
             println!("{}", update::CURRENT);
             Ok(())

@@ -11,8 +11,8 @@ use crate::update::Outcome;
 pub const TEA: [isize; 4] = [5, 15, 25, 45];
 
 pub struct Board {
-    overlay: Overlay,
-    w: f64,
+    pub(super) overlay: Overlay,
+    pub(super) w: f64,
     h: f64,
 }
 
@@ -94,7 +94,7 @@ pub fn ask_note(mtm: MainThreadMarker, old: &str) -> Option<String> {
     (a.runModal() == NSAlertFirstButtonReturn).then(|| aide::tidy(&f.stringValue().to_string()))
 }
 
-fn board(mtm: MainThreadMarker, text: &str, scale: f64) -> Board {
+pub(super) fn board(mtm: MainThreadMarker, text: &str, scale: f64) -> Board {
     let label = NSTextField::wrappingLabelWithString(&NSString::from_str(text), mtm);
     label.setFont(Some(&NSFont::boldSystemFontOfSize(13.0)));
     label.setTextColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(0.16, 0.12, 0.1, 1.0)));
@@ -116,7 +116,7 @@ fn board(mtm: MainThreadMarker, text: &str, scale: f64) -> Board {
 }
 
 impl App {
-    fn unix() -> i64 {
+    pub(super) fn unix() -> i64 {
         yard::unix_now()
     }
 

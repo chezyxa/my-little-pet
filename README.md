@@ -20,6 +20,14 @@ If not, read the code and build the app yourself; an app built on your own Mac o
 
 The app asks for no permissions such as Accessibility or Screen Recording.
 
+## First launch
+
+An egg appears on the Dock with a lamp beside it. Click the lamp and hold it over the egg: under the warm light the pet hatches in about 40 seconds.
+Left alone, it hatches by itself in two and a half minutes. A click on the egg puts the lamp back.
+
+The pet's age is in **Settings > Character**. **Start a New Life…** there turns it back into an egg after you confirm: age, character, house, flower, collection, records and tricks start from nothing.
+Settings and costumes stay, and a copy of the old life is kept in the `past lives` folder next to the settings.
+
 ## Updates
 
 Once a day the app asks GitHub which version is the latest. If there is a newer one, the pet carries a parcel around and the menu
@@ -175,6 +183,7 @@ totals (hours and counts). It holds no activity log, app names or event times, a
 | `src/home.rs`, `src/finds.rs` | house, flower and collection; stored in `home.txt` next to the settings |
 | `src/pet/chores.rs`, `src/art/yard.rs`, `src/app/yard.rs` | household chores, their art and windows |
 | `src/pet/play.rs`, `src/art/play.rs`, `src/app/toys.rs` | games with the cursor, their art and windows |
+| `src/egg.rs`, `src/art/egg.rs`, `src/app/hatch.rs` | the egg of the first launch and the app icon |
 | `src/snail.rs` | the snail |
 | `src/aide.rs`, `src/app/helper.rs` | quiet mode, tea timer, breaks and sign: logic and windows |
 | `src/app/prefs.rs` | the settings window |

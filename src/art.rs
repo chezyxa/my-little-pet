@@ -12,6 +12,7 @@ use std::f64::consts::{PI, TAU};
 mod bits;
 mod games;
 pub use games::STOP;
+pub mod egg;
 pub mod extras;
 pub mod play;
 pub mod yard;

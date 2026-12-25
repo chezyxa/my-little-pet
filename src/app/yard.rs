@@ -76,6 +76,29 @@ impl Yard {
         self.home.count(i)
     }
 
+    /// How old the pet is; one from before eggs gets its birthday worked out.
+    pub fn age(&self) -> Option<i64> {
+        self.home.age_days(unix_now())
+    }
+
+    pub fn recall_birth(&mut self, days: f64) {
+        self.home.recall_birth(days, unix_now());
+        self.home.save();
+    }
+
+    /// Write down what is not on the disk yet.
+    pub fn save(&mut self) {
+        self.home.save();
+    }
+
+    /// Start with an empty yard; the old file has been moved away.
+    pub fn move_out(&mut self) {
+        self.hide();
+        self.home = Home::load(config::dir().join("home.txt"));
+        (self.house_look, self.flower_look, self.porch_look, self.snail_look) = (None, None, None, None);
+        self.snail = Snail::new(unix_now() as u64);
+    }
+
     /// How many different finds there are.
     pub fn distinct(&self) -> usize {
         self.home.distinct()
