@@ -62,6 +62,10 @@ pub enum Event {
     Planted,
     Watered,
     Found(usize),
+    /// A new record in a game with the cursor.
+    Best(usize, u32),
+    /// One more try at a trick.
+    Lesson(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -111,6 +115,9 @@ pub struct Nest {
     /// How many of `CREST` have been earned.
     pub crest: u8,
     pub bag: finds::Bag,
+    /// Records and practice in games with the cursor, see `pet::play`.
+    pub best: [u32; 2],
+    pub skill: [u32; 3],
 }
 
 impl Nest {
@@ -129,7 +136,9 @@ pub struct Home {
     grown: i64,
     watered: i64,
     found: Vec<u32>,
-    dry: [u8; 13],
+    dry: [u8; finds::SPOTS],
+    best: [u32; 2],
+    skill: [u32; 3],
 }
 
 impl Home {
@@ -155,7 +164,9 @@ impl Home {
             grown: 0,
             watered: 0,
             found: vec![0; finds::ALL.len()],
-            dry: [0; 13],
+            dry: [0; finds::SPOTS],
+            best: [0; 2],
+            skill: [0; 3],
         };
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             let Some(n) = v.trim().parse::<i64>().ok().filter(|n| *n >= 0) else { continue };
@@ -171,6 +182,11 @@ impl Home {
                     }
                     if let Some(i) = k.strip_prefix("dry.").and_then(|k| k.parse::<usize>().ok()).filter(|i| *i < h.dry.len()) {
                         h.dry[i] = n.min(255) as u8;
+                    }
+                    for (name, list) in [("best.", &mut h.best[..]), ("skill.", &mut h.skill[..])] {
+                        if let Some(x) = k.strip_prefix(name).and_then(|k| k.parse::<usize>().ok()).and_then(|i| list.get_mut(i)) {
+                            *x = n.min(999_999) as u32;
+                        }
                     }
                 }
             }
@@ -188,6 +204,11 @@ impl Home {
         }
         for (i, n) in self.dry.iter().enumerate().filter(|x| *x.1 > 0) {
             s += &format!("dry.{i}={n}\n");
+        }
+        for (name, list) in [("best", &self.best[..]), ("skill", &self.skill[..])] {
+            for (i, n) in list.iter().enumerate().filter(|x| *x.1 > 0) {
+                s += &format!("{name}.{i}={n}\n");
+            }
         }
         s
     }
@@ -241,6 +262,8 @@ impl Home {
                 *dry = if self.found[i] == 0 { 0 } else { dry.saturating_add(1) };
                 self.found[i] = self.found[i].saturating_add(1);
             }
+            Event::Best(i, n) if self.best.get(i).is_some_and(|b| n > *b) => self.best[i] = n,
+            Event::Lesson(i) if i < self.skill.len() => self.skill[i] = self.skill[i].saturating_add(1),
             _ => return,
         }
         self.dirty = true;
@@ -318,6 +341,8 @@ impl Home {
             decor: self.decor(),
             crest: if done { CREST.iter().filter(|c| n >= c.1).count() as u8 } else { 0 },
             bag: self.bag(),
+            best: self.best,
+            skill: self.skill,
         }
     }
 }

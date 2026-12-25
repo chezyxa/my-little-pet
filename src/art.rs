@@ -13,6 +13,7 @@ mod bits;
 mod games;
 pub use games::STOP;
 pub mod extras;
+pub mod play;
 pub mod yard;
 
 /// The pet's canvas and where its feet are on it.
@@ -109,7 +110,12 @@ pub fn draw(c: &mut Canvas, p: &Pet, w: &World) {
         c.pivot = 10;
         c.rot = 2;
     }
-    if p.act == Act::Fall && p.vx.abs() > 420.0 {
+    if p.act == Act::Tickle {
+        // Rolls on its back.
+        c.pivot = 8;
+        c.rot = 2;
+    }
+    if p.act == Act::Fall && (p.vx.abs() > 420.0 || p.play.flip) {
         c.pivot = 8;
         let k = (t * 9.0) as u8 % 4;
         c.rot = if p.vx > 0.0 { (4 - k) % 4 } else { k };
@@ -129,8 +135,15 @@ pub fn draw(c: &mut Canvas, p: &Pet, w: &World) {
         accessory(c, p, &pose, clock);
         character::draw(c, p, pose.top() - 7 + pose.look.1, pose.look.0);
         front(c, p, &pose, t);
+        play::front(c, p.act, &pose, t);
+    }
+    if let Some(n) = p.badge() {
+        play::badge(c, n);
     }
     c.outline();
+    if p.sunk() > 0 {
+        play::sink(c, p.sunk(), H - FEET_FROM_BOTTOM);
+    }
 
     for q in &p.particles {
         let u = ((q.x - p.x) / p.scale).round() as i32;
@@ -387,6 +400,9 @@ fn pose(p: &Pet, w: &World, t: f64, clock: f64) -> Pose {
         Act::Place(pl) => places::pose(&mut o, pl, t),
         Act::Bit(b) => bits::pose(b, &mut o, t),
         Act::Build | Act::Plant | Act::Water | Act::Show | Act::Home => yard::pose(p.act, &mut o, t),
+        Act::Stalk | Act::Chew | Act::Sulk | Act::Puzzled | Act::Beg | Act::Munch | Act::Tickle | Act::Hide | Act::HighFive | Act::Clap | Act::Bow => {
+            play::pose(p.act, &mut o, t)
+        }
         Act::Brew | Act::Serve | Act::Unbox | Act::Grumble | Act::Pat | Act::Stretch => extras::pose(p.act, &mut o, t),
     }
     if o.eyes == Eyes::Open {

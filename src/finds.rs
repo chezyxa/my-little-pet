@@ -1,4 +1,4 @@
-//! Finds: 13 places with six finds each, from two common ones to a legendary one.
+//! Finds: 14 places with six finds each, from two common ones to a legendary one.
 //! Which place gives what, how rare it is, and luck.
 
 use crate::bits::{self, Bit};
@@ -19,13 +19,14 @@ impl Rarity {
         ["Common", "Uncommon", "Rare", "Epic", "Legendary"][self as usize]
     }
     /// Together with two common finds a set adds up to 100.
-    fn weight(self) -> f64 {
+    pub fn weight(self) -> f64 {
         [30.0, 22.0, 11.0, 5.0, 2.0][self as usize]
     }
 }
 
 /// Finds in a set.
 pub const SET: usize = 6;
+pub const SPOTS: usize = 14;
 pub const RARITIES: [Rarity; SET] = [Rarity::Common, Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Epic, Rarity::Legendary];
 
 /// Where finds come from. The order matches the sets in `ALL`.
@@ -44,15 +45,16 @@ pub enum Spot {
     Trail,
     Arcade,
     Garden,
+    Games,
 }
 
 impl Spot {
-    pub const ALL: [Spot; 13] = [
-        Spot::Pond, Spot::NightPond, Spot::Trash, Spot::Mine, Spot::Beach, Spot::Camp, Spot::Workshop, Spot::Studio, Spot::Post, Spot::Stage, Spot::Trail, Spot::Arcade, Spot::Garden,
+    pub const ALL: [Spot; SPOTS] = [
+        Spot::Pond, Spot::NightPond, Spot::Trash, Spot::Mine, Spot::Beach, Spot::Camp, Spot::Workshop, Spot::Studio, Spot::Post, Spot::Stage, Spot::Trail, Spot::Arcade, Spot::Garden, Spot::Games,
     ];
 
     pub fn label(self) -> &'static str {
-        ["Pond", "Night pond", "Trash", "Mine", "Beach", "Camp", "Workshop", "Studio", "Post office", "Stage", "Trail", "Arcade", "Garden"][self as usize]
+        ["Pond", "Night pond", "Trash", "Mine", "Beach", "Camp", "Workshop", "Studio", "Post office", "Stage", "Trail", "Arcade", "Garden", "Playtime"][self as usize]
     }
 
     /// How to get there.
@@ -71,6 +73,7 @@ impl Spot {
             "Hiking on Finder; looking far away",
             "Playing a game, most often while you play too",
             "Watering the flower; leaves, mushrooms and butterflies",
+            "Playing with the cursor: toys, tickling, high fives, hide and seek",
         ][self as usize]
     }
 
@@ -111,7 +114,7 @@ impl Spot {
 
     /// Every day one place is lucky: finds are more frequent and rare ones twice as likely.
     pub fn lucky(month: u32, day: u32) -> Spot {
-        Spot::ALL[((month * 3 + day * 5) % 13) as usize]
+        Spot::ALL[((month * 3 + day * 5) % SPOTS as u32) as usize]
     }
 }
 
@@ -218,6 +221,13 @@ pub const ALL: &[Find] = &[
     f("butterfly", "Butterfly", &["bb.kk.bb", "bcbkkbcb", "bcckkccb", ".bbkkbb.", "..pkkp..", ".ppkkpp.", ".pmppmp.", "..p..p.."]),
     f("clover", "Four-leaf clover", &["..gg.gg.", ".ggGgGgg", ".gGgGgGg", "..gGGGg.", ".gGgGgGg", ".ggGgGgg", "..ggGgg.", "....G...", "...G...."]),
     f("apple", "Golden apple", &["....N.gg", "...N.gg.", ".yyNyyy.", "ywyyyyyy", "ywyyyyyY", "yyyyyyyY", ".yyyyyY.", "..yYYY.."]),
+    // Games
+    f("yarn", "Ball of yarn", &["..mmmm..", ".mMmmMm.", "mMmmMmmm", "mmmMmmMm", "mmMmmMmm", ".MmmMmm.", "..mmmm.m", "......mm"]),
+    f("biscuit", "Half-eaten cookie", &["..tttt..", ".ttNt...", "tttttt..", "tNttNt..", "tttttttt", "ttNtttNt", ".tttttt.", "..tttt.."]),
+    f("yoyo", "Yo-yo", &["...w....", "...w....", "..bbbb..", ".bbwwbb.", ".bwrrwb.", ".bwrrwb.", ".bbwwbb.", "..BBBB.."]),
+    f("whistle", "Trainer's whistle", &["......s.", ".....s.s", "yyyyyys.", "ykkyyyy.", "yyyyyy..", "yyyYyy..", ".yyyy..."]),
+    f("medal", "Best friend's medal", &["rr...bb", ".rr.bb.", "..rwb..", "..yyy..", ".yymyy.", "yymmmyy", ".yymyy.", "..YYY.."]),
+    f("wishstar", "Wishing star", &["....w...", "...wyw..", "wwwyyyww", ".wyyyyw.", "..wyyw..", ".wyyyyw.", ".wyw.wyw", "ww....ww"]),
 ];
 
 pub fn rarity(i: usize) -> Rarity {
@@ -234,7 +244,7 @@ pub struct Bag {
     /// One bit for every find already made.
     pub known: u128,
     /// Repeats in a row in each place.
-    pub dry: [u8; 13],
+    pub dry: [u8; SPOTS],
 }
 
 impl Bag {
@@ -301,7 +311,7 @@ mod tests {
 
     #[test]
     fn every_place_gets_its_lucky_day() {
-        let mut n = [0; 13];
+        let mut n = [0; SPOTS];
         for (m, d) in (1..=12).flat_map(|m| (1..=30).map(move |d| (m, d))) {
             assert_ne!(Spot::lucky(m, d), Spot::lucky(m, d + 1));
             n[Spot::lucky(m, d) as usize] += 1;

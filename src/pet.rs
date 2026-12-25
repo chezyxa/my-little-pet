@@ -56,6 +56,7 @@ macro_rules! choices {
         pub enum $name { $($v),* }
         impl $name {
             pub const ALL: &'static [$name] = &[$($name::$v),*];
+            #[allow(dead_code)]
             pub fn label(self) -> &'static str { match self { $($name::$v => $label),* } }
             #[allow(dead_code)]
             pub fn key(self) -> &'static str { match self { $($name::$v => stringify!($v)),* } }
@@ -64,6 +65,8 @@ macro_rules! choices {
         }
     };
 }
+
+pub mod play;
 
 choices!(Costume {
     None = "No costume",
@@ -174,6 +177,22 @@ pub enum Act {
     Pat,
     /// Yawns and stretches.
     Stretch,
+    /// Crouches before a leap.
+    Stalk,
+    /// Caught the feather.
+    Chew,
+    Sulk,
+    /// Where did it go?
+    Puzzled,
+    Beg,
+    Munch,
+    Tickle,
+    /// Ducked behind the edge of a window, the Dock or the screen.
+    Hide,
+    HighFive,
+    /// The moment of a high five.
+    Clap,
+    Bow,
     /// One of the little scenes.
     Bit(Bit),
 }
@@ -240,6 +259,8 @@ pub struct Ball {
     pub vy: f64,
     pub spin: f64,
     pub bored: f64,
+    /// Has just touched something below.
+    pub fell: bool,
 }
 
 pub struct Pet {
@@ -291,6 +312,7 @@ pub struct Pet {
     place_at: f64,
     jump_plan: Option<(f64, f64)>,
     pub chore: chores::Chore,
+    pub play: play::Play,
     pub quiet: bool,
     pub pep: Pep,
     /// Carrying a box.
@@ -353,6 +375,7 @@ impl Pet {
             place_at: -1e9,
             jump_plan: None,
             chore: Default::default(),
+            play: Default::default(),
             quiet: false,
             pep: Pep::Normal,
             cargo: false,
@@ -366,6 +389,9 @@ impl Pet {
 
     /// Whether the cursor hit the body.
     pub fn hit(&self, x: f64, y: f64) -> bool {
+        if self.sunk() > 12 {
+            return false;
+        }
         let s = self.scale;
         let (cx, cy) = self.center();
         (x - cx).abs() < 12.0 * s && (y - cy).abs() < 10.0 * s
@@ -495,9 +521,11 @@ impl Pet {
         self.vy += ((ny - self.y) / dt.max(0.004) - self.vy) * k;
         self.x = nx;
         self.y = ny;
+        self.sway(dt);
     }
 
     pub fn release(&mut self) {
+        self.let_go();
         let v = (self.vx.hypot(self.vy)).max(1.0);
         self.character.thrown = v > 900.0;
         let k = (1500.0 / v).min(1.0);
@@ -509,6 +537,12 @@ impl Pet {
     pub fn poke(&mut self) {
         if self.act == Act::Serve {
             return self.love();
+        }
+        match self.act {
+            Act::HighFive => return self.slap(),
+            Act::Clap => return,
+            Act::Hide => return self.found(),
+            _ => {}
         }
         self.pokes += 1.0;
         self.vx = 0.0;
@@ -557,6 +591,7 @@ impl Pet {
     /// Respond to cursor movement: a shy pet hides, a trusting one runs to meet it.
     fn mind_cursor(&mut self, w: &World, dt: f64) {
         let free = !self.quiet
+            && self.play.toy.is_none()
             && self.character.traits.trust != 0.0
             && matches!(self.act, Act::Idle | Act::Sit | Act::Walk)
             && self.support.is_some();
@@ -791,6 +826,9 @@ impl Pet {
         if std::mem::take(&mut self.tea) {
             return self.set(Act::Serve, 45.0);
         }
+        if self.play_along(w, seg) {
+            return;
+        }
         if self.run_errand(w) {
             return;
         }
@@ -836,6 +874,8 @@ impl Pet {
             Nap,
             Snail,
             Scene,
+            Five,
+            Hide,
             Play(Trick),
         }
         use Plan::*;
@@ -852,6 +892,7 @@ impl Pet {
             Some(_) => if on_win { 10.0 } else { 3.0 },
         };
         let calm = ch.vigor(w);
+        let invite = if self.may_offer(w) { 2.0 } else { 0.0 };
         let plans = [
             (2.0, Stand),
             (4.0, Wander),
@@ -867,6 +908,8 @@ impl Pet {
             (ch.nap(w.hour, self.energy), Nap),
             (if w.nest.snail.is_some() && seg.on == Support::Floor { 1.2 } else { 0.0 }, Snail),
             (5.0, Scene),
+            (invite, Five),
+            (invite, Hide),
             (0.7 + 2.0 * is(Costume::Party), Play(Trick::Dance)),
             (0.6 + 2.0 * is(Costume::Ninja), Play(Trick::Flip)),
             (0.7 + 1.0 * is(Costume::Cowboy), Play(Trick::Guitar)),
@@ -918,6 +961,8 @@ impl Pet {
                 }
             }
             Float => self.float_up(w),
+            Five => self.high_five(w),
+            Hide => self.hide_away(w),
             HopOff => {
                 let x = if self.x - l < r - self.x { l } else { r };
                 self.go(self.inner_edge(w).unwrap_or(x), false, Next::HopOff);
@@ -1009,6 +1054,7 @@ impl Pet {
         self.react(w);
         self.mind_cursor(w, dt);
         self.look_around(w);
+        self.play_frame(w, dt);
 
         match self.act {
             Act::Held => self.y = self.y.min(w.nearest_screen(self.x, self.y).y1 + 20.0),
@@ -1044,7 +1090,7 @@ impl Pet {
 
     fn update_look(&mut self, w: &World, dt: f64) {
         let (cx, cy) = self.center();
-        let focus = if self.ball.active && !matches!(self.act, Act::Love) { (self.ball.x, self.ball.y) } else { w.cursor };
+        let focus = if self.ball.active && !matches!(self.act, Act::Love) { (self.ball.x, self.ball.y) } else { self.focus(w).unwrap_or(w.cursor) };
         let (dx, dy) = (focus.0 - cx, cy - focus.1);
         let d = dx.hypot(dy);
         self.look = if matches!(self.act, Act::Walk | Act::Run | Act::Skate) {
@@ -1057,14 +1103,14 @@ impl Pet {
         };
         // Petting: the cursor moves over the body without a button pressed.
         let (mx, my) = w.cursor;
-        if self.hit(mx, my) {
+        if self.hit(mx, my) && self.play.toy.is_none() {
             self.stroke += (mx - self.last_cursor.0).hypot(my - self.last_cursor.1).min(40.0);
         }
         self.stroke = (self.stroke - 40.0 * dt).max(0.0);
         self.last_cursor = w.cursor;
         if self.stroke > 170.0 {
             self.stroke = 0.0;
-            if self.act.grounded() && self.act != Act::Love {
+            if self.act.grounded() && !matches!(self.act, Act::Love | Act::Tickle | Act::Hide | Act::HighFive | Act::Clap) {
                 self.character.stroked();
                 self.love();
             }
@@ -1163,6 +1209,7 @@ impl Pet {
                     self.x = (self.x + v * dt).clamp(l.min(self.x), r.max(self.x));
                 }
             }
+            Act::Hide => self.sneak(dt),
             Act::Home | Act::Build if !self.at_house(w) => return self.set(Act::Idle, 0.5),
             Act::Kick => {
                 if self.t > 0.2 && self.ball.active && !self.ball.held {
@@ -1179,6 +1226,9 @@ impl Pet {
             _ => {}
         }
         if self.t >= self.dur {
+            if self.play_over(w) {
+                return;
+            }
             let spot = match self.act {
                 Act::Trash => Some(Spot::Trash),
                 Act::Place(p) => Some(Spot::of_place(p)),
@@ -1425,6 +1475,7 @@ impl Pet {
             } else {
                 self.set(Act::Land, 0.25);
             }
+            self.landed(w);
         }
     }
 
@@ -1435,7 +1486,8 @@ impl Pet {
             b.bored = 0.0;
             return;
         }
-        b.vy += G * 0.8 * dt;
+        // Slower while it is being kept up, so there is time to react.
+        b.vy += G * if self.play.toy == Some(play::Toy::Keepy) { 0.4 } else { 0.8 } * dt;
         let y0 = b.y;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
@@ -1476,6 +1528,7 @@ impl Pet {
             };
             if floor.is_finite() {
                 b.y = floor;
+                b.fell = true;
                 b.vy = if b.vy > 90.0 { -b.vy * 0.62 } else { 0.0 };
                 b.vx *= 1.0 - (1.1 * dt).min(1.0);
             }

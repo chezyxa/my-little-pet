@@ -44,7 +44,7 @@ cd my-little-pet
 
 The pet's icon appears in the menu bar; right-clicking the pet opens the same menu, and the pet stands still while it is open.
 For debugging, `PET_LOG=1 cargo run` prints every change of action, and `cargo run -- --sheet sheet.bmp` draws a sprite sheet (`--bits` draws the little scenes).
-`PET_DEMO=3 cargo run` plays every little scene in turn, three seconds each, and `PET_SHOTS=folder cargo run` saves a picture of every settings page.
+`PET_DEMO=3 cargo run` plays every little scene in turn, three seconds each, `PET_PLAY=20 cargo run` takes every cursor toy in turn, and `PET_SHOTS=folder cargo run` saves a picture of every settings page.
 
 ## Settings
 
@@ -60,9 +60,26 @@ Changes apply at once. The menu keeps the quick actions.
 - **Activity**, **Sounds** (off by default), **Remind me to take breaks** (yawns after 50 minutes of work), **Launch at login** (macOS 13+).
 - Reacts to headphones, browser downloads and the Trash. The yard changes with the seasons.
 - **Any Dock**: at the bottom the pet walks on it. A Dock on the left or right is a wall to climb, with a seat on top if there is room. With a side or hidden Dock the flower grows on the floor, and the Trash is dug up where it stands or comes out.
-- **Collection**: 78 finds to bring home, see below.
+- **Collection**: 84 finds to bring home, see below.
 
 The pet only learns the bare fact: the microphone is busy, sound goes to headphones, a download has finished, how many items are in the Trash. It never gets the sound itself or any file names.
+
+## Play with the cursor
+
+**Play with the cursor** in the menu puts a toy at your cursor; the same item, or three minutes away from the Mac, puts it away.
+
+- **Feather wand**: the pet runs after the feather, crouches and leaps. Tease it for too long and it sulks.
+- **Laser dot**: chased along the floor, the Dock and windows, and never caught.
+- **Treat**: hold it high and the pet begs, bring it close and it eats. The favourite food depends on its character.
+- **Soap bubbles**: quick moves blow bubbles for the pet to pop.
+- **Keep the ball up**: touch the ball from below before it drops. The pet heads it too.
+- **Teach tricks**: draw a circle, a zigzag or a line up, then stop. Somersault, dance and jump take some practice.
+
+Without any toy: stroke the pet slowly to pet it and quickly to **tickle** it; swing it from side to side and let go for a **somersault**;
+click the raised paw for a **high five**; when it **hides** behind an edge, find it with the cursor; at night, catch the **falling star**.
+The pet offers a high five or hide and seek only now and then, and never while you type or in quiet mode. Records are in **Settings > Character**.
+
+The toys only watch where the cursor is. Clicks still go to whatever is under the toy.
 
 ## Little scenes
 
@@ -114,7 +131,7 @@ cargo run -- --preview examples/costumes/frog.txt frog.bmp
 
 ## Collection
 
-The pet brings finds home from 13 places, six from each. All of it is pretend: files are never touched.
+The pet brings finds home from 14 places, six from each. All of it is pretend: files are never touched.
 
 | Place | How to get there |
 |---|---|
@@ -123,12 +140,13 @@ The pet brings finds home from 13 places, six from each. All of it is pretend: f
 | Mine, Beach, Camp, Workshop, Studio, Post office, Stage, Trail | the pet's scenes on a terminal, browser, calendar, code editor, graphics, mail or chat, and music app, and on Finder; some little scenes lead there too |
 | Arcade | game scenes, most often while a game is running |
 | Garden | watering the flower, and a few little scenes |
+| Playtime | playing with the cursor, see above |
 
 - **Rarity**: every set has two common finds, an uncommon, a rare, an epic and a legendary one (30, 30, 22, 11, 5 and 2 in 100).
 - **Lucky place**: a different one every day. It gives finds more often, and rare, epic and legendary ones are twice as likely.
 - **Repeats** make the missing finds of that place likelier, so every set can be finished, usually in about 30 finds.
-- A place (except fishing and the flower) rests for 10 minutes after a find.
-- **Rewards** for the finished house: a lantern at 2 different finds, a bench at 5, a mailbox at 8, a snail at 10, a weathervane at 24, a golden one at 48 and a crown on the roof at 78.
+- A place (except fishing and the flower) rests for 10 minutes after a find, and Playtime for 4.
+- **Rewards** for the finished house: a lantern at 2 different finds, a bench at 5, a mailbox at 8, a snail at 10, a weathervane at 24, a golden one at 48 and a crown on the roof at 84.
 
 Progress is in **Settings > Collection** and is stored in `home.txt`.
 
@@ -156,6 +174,7 @@ totals (hours and counts). It holds no activity log, app names or event times, a
 | `src/canvas.rs` | pixel canvas and palette |
 | `src/home.rs`, `src/finds.rs` | house, flower and collection; stored in `home.txt` next to the settings |
 | `src/pet/chores.rs`, `src/art/yard.rs`, `src/app/yard.rs` | household chores, their art and windows |
+| `src/pet/play.rs`, `src/art/play.rs`, `src/app/toys.rs` | games with the cursor, their art and windows |
 | `src/snail.rs` | the snail |
 | `src/aide.rs`, `src/app/helper.rs` | quiet mode, tea timer, breaks and sign: logic and windows |
 | `src/app/prefs.rs` | the settings window |

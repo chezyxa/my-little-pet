@@ -6,6 +6,7 @@ use crate::bits;
 use crate::canvas::Canvas;
 use crate::character::{self, Character};
 use crate::config::{self, Config};
+use crate::pet::play::Toy;
 use crate::pet::{Accessory, Act, Costume, Pet, Trick};
 use crate::sheet;
 use crate::skins::{self, Library};
@@ -29,6 +30,7 @@ use std::time::Instant;
 
 mod helper;
 mod prefs;
+mod toys;
 mod yard;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -294,6 +296,10 @@ mod tag {
     pub const TEA_OFF: isize = 41;
     pub const TEA: isize = 42;
     pub const TEA_END: isize = 46;
+    /// Toys from `Toy::ALL`.
+    pub const TOY: isize = 50;
+    pub const FIVE: isize = 60;
+    pub const SEEK: isize = 61;
     pub const AUTO: isize = 99;
     pub const COSTUME: isize = 100;
     pub const ACCESSORY: isize = 200;
@@ -317,6 +323,11 @@ struct App {
     body: Overlay,
     ball: Overlay,
     yard: yard::Yard,
+    toys: toys::Toys,
+    /// The toy the menu shows as taken.
+    toy: Option<Toy>,
+    /// `PET_PLAY=20`: take every toy in turn with a make-believe cursor, 20 seconds each.
+    plays: Option<f64>,
     aide: Aide,
     helper: helper::Helper,
     updater: Updater,
@@ -377,6 +388,13 @@ fn build_menu(mtm: MainThreadMarker, target: &MenuTarget) -> (Retained<NSMenu>, 
 
     item(&menu, "Call to the cursor", tag::CALL);
     item(&menu, "Throw a ball", tag::BALL);
+    let m = sub("Play with the cursor");
+    for (i, t) in Toy::ALL.iter().enumerate() {
+        item(&m, t.label(), tag::TOY + i as isize);
+    }
+    line(&m);
+    item(&m, "High five", tag::FIVE);
+    item(&m, "Hide and seek", tag::SEEK);
     let m = sub("Ask to");
     for (i, t) in Trick::ALL.iter().enumerate() {
         item(&m, t.label(), tag::TRICK + i as isize);
@@ -500,6 +518,9 @@ impl App {
             body: Overlay::new(mtm, Who::Pet, art::pet_canvas()),
             ball: Overlay::new(mtm, Who::Ball, art::ball_canvas()),
             yard,
+            toys: toys::Toys::new(mtm, cfg.scale),
+            toy: None,
+            plays: std::env::var("PET_PLAY").ok().map(|s| s.parse().unwrap_or(20.0)),
             aide: Aide::new(cfg.quiet_until, cfg.tea_at),
             helper: helper::Helper::new(),
             updater: Updater::default(),
@@ -553,6 +574,7 @@ impl App {
         match t {
             tag::AUTO => self.cfg.auto,
             tag::HIDE => self.hidden,
+            tag::TOY..tag::FIVE => self.pet.play.toy.is_some() && Toy::ALL.get((t - tag::TOY) as usize) == self.pet.play.toy.as_ref(),
             tag::COSTUME..tag::ACCESSORY => {
                 !self.cfg.auto && self.pet.skin.is_none() && Costume::ALL.get((t - tag::COSTUME) as usize) == Some(&self.cfg.costume)
             }
@@ -584,6 +606,14 @@ impl App {
                 self.pet.character.played();
                 self.pet.throw_ball(cx, cy + 40.0);
             }
+            // The same item again puts the toy away.
+            tag::TOY..tag::FIVE => {
+                let toy = Toy::ALL.get((t - tag::TOY) as usize).copied().filter(|t| self.pet.play.toy != Some(*t));
+                self.hidden = false;
+                self.pet.take_toy(toy, &self.world);
+            }
+            tag::FIVE => self.pet.high_five(&self.world),
+            tag::SEEK => self.pet.hide_away(&self.world),
             tag::FORGET => self.pet.character.reset(),
             tag::UPDATE => {
                 self.updater.press();
@@ -637,6 +667,7 @@ impl App {
                 self.body.resize(self.cfg.scale);
                 self.ball.resize(self.cfg.scale);
                 self.yard.resize(self.cfg.scale);
+                self.toys.resize(self.cfg.scale);
                 self.tune();
                 self.yard.settle(&mut self.world, self.cfg.scale);
             }
@@ -712,10 +743,11 @@ impl App {
         let (cx, cy) = self.world.cursor;
         let p = &self.pet;
         let still = p.act.grounded() && !matches!(p.act, Act::Walk | Act::Run | Act::Skate | Act::Kick);
-        let still = still && !matches!(p.act, Act::Bit(b) if b.drift(0.5) != 0.0);
+        let still = still && p.act != Act::Hide && !matches!(p.act, Act::Bit(b) if b.drift(0.5) != 0.0);
+        let playing = p.play.toy.is_some() || p.play.star.is_some() || !p.play.bubbles.is_empty();
         let near = (cx - p.x).hypot(cy - p.y) < 120.0 && self.world.idle < 2.0;
         let riding = matches!(p.support, Some(Support::Window(_))) && NSEvent::pressedMouseButtons() != 0;
-        let busy = self.held.is_some() || p.ball.active || near || riding;
+        let busy = self.held.is_some() || p.ball.active || near || riding || playing;
         let pause: f64 = if self.hidden {
             0.25
         } else if busy || !still {
@@ -742,6 +774,9 @@ impl App {
         self.last = now;
 
         self.poll.fast(&mut self.world);
+        if let Some(secs) = self.plays {
+            self.play_demo(now, secs);
+        }
         if second {
             let apps = self.poll.apps;
             self.poll.slow(&mut self.world, self.mtm, now);
@@ -754,6 +789,14 @@ impl App {
                 }
             }
             self.help(now);
+            // A forgotten toy goes away by itself, so nothing keeps moving at an empty desk.
+            if self.world.idle > 180.0 && self.pet.play.toy.is_some() && self.plays.is_none() {
+                self.pet.take_toy(None, &self.world);
+            }
+            if self.toy != self.pet.play.toy {
+                self.toy = self.pet.play.toy;
+                self.refresh_menu();
+            }
             self.update(now);
             self.pet.character.observe(now, &self.world);
             if self.prefs_open() {
@@ -782,6 +825,7 @@ impl App {
             self.ball.show(false);
             self.render_note(false);
             self.yard.hide();
+            self.toys.hide();
             return;
         }
         let buttons = NSEvent::pressedMouseButtons();
@@ -816,6 +860,22 @@ impl App {
             println!("{now:7.1} {:?} x={:.0} y={:.0} {:?} {:?}", self.pet.act, self.pet.x, self.pet.y, self.pet.support, self.pet.costume);
         }
         self.render();
+    }
+
+    fn play_demo(&mut self, now: f64, secs: f64) {
+        let n = (now / secs) as usize;
+        let s = self.world.screens.first().copied().unwrap_or_default();
+        self.world.cursor = (s.x0 + s.w() * (0.5 + 0.35 * (now * 0.9).sin()), s.y1 - 190.0 - 120.0 * (now * 1.7).cos());
+        let toy = Toy::ALL.get(n).copied();
+        if toy != self.pet.play.toy && self.pet.support.is_some() {
+            println!("{now:7.1} toy {toy:?}");
+            self.pet.take_toy(toy, &self.world);
+        }
+        if toy.is_none() {
+            self.plays = None;
+            println!("{now:7.1} star");
+            self.pet.drop_star(&self.world);
+        }
     }
 
     fn demo(&mut self) {
@@ -903,6 +963,7 @@ impl App {
         self.ball.show(b.active && !full);
         self.render_note(!full);
         self.yard.render(&self.pet, &mut self.world, &self.poll);
+        self.toys.render(&self.pet, &self.world, &self.poll);
     }
 }
 

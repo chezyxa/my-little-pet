@@ -188,6 +188,7 @@ pub struct Prefs {
     tea: Retained<NSTextField>,
     traits: Retained<NSTextField>,
     days: Retained<NSTextField>,
+    records: Retained<NSTextField>,
     /// The collection: picture, caption and the count they show.
     finds: Vec<(Retained<NSImageView>, Retained<NSTextField>, Option<u32>)>,
     found: Retained<NSTextField>,
@@ -271,6 +272,8 @@ impl Prefs {
         c.y += 12.0;
         c.caption("Your pet is:");
         let traits = c.text("", character::LINES, false);
+        c.caption("Games:");
+        let records = c.text("", 2, false);
         c.y = H - 44.0;
         c.row(LEFT, &[("Start Over…", tag::FORGET_ASK)]);
 
@@ -397,7 +400,7 @@ impl Prefs {
         win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
         win.setContentSize(NSSize::new(W, H));
         win.center();
-        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, finds, found, spots, shelf, gifts, version }
+        Prefs { win, tabs, buttons, outfits: vec![], wardrobe, size, pep, note, noted: String::new(), quiet, tea, traits, days, records, finds, found, spots, shelf, gifts, version }
     }
 
     /// Fills the wardrobe: costumes, costumes from files, accessories.
@@ -575,6 +578,7 @@ impl App {
         });
         set(&p.traits, &self.pet.character.lines().join("\n"));
         set(&p.days, &self.pet.character.together());
+        set(&p.records, &self.records());
         set(&p.version, &self.updater.words());
         let kinds = self.yard.distinct();
         let lucky = Spot::lucky(self.world.month, self.world.day);
@@ -610,6 +614,23 @@ impl App {
                 name.setToolTip(Some(&tip));
             }
         }
+    }
+
+    /// Records and tricks from games with the cursor.
+    fn records(&self) -> String {
+        use crate::pet::play::{FIVES, Gesture, KEEPY, LEARNED};
+        let n = &self.world.nest;
+        let mut out = vec![];
+        if n.best[KEEPY] > 0 {
+            out.push(format!("ball kept up {} in a row", n.best[KEEPY]));
+        }
+        if n.best[FIVES] > 0 {
+            out.push(format!("{} high fives in a row", n.best[FIVES]));
+        }
+        for (g, k) in Gesture::ALL.iter().zip(n.skill).filter(|x| x.1 > 0) {
+            out.push(if k >= LEARNED { format!("{} learned", g.label()) } else { format!("{} {k}/{LEARNED}", g.label()) });
+        }
+        if out.is_empty() { "No records yet. Try Play with the cursor in the menu.".into() } else { out.join(", ") }
     }
 
     pub(super) fn open_prefs_at(&mut self, page: isize) {

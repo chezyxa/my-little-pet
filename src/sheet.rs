@@ -99,6 +99,8 @@ pub fn write(path: &str) -> std::io::Result<()> {
         (Barbell, 1.5), (Juggle, 1.3), (Bubbles, 2.5), (Snowman, 9.0), (Gift, 1.0), (Gift, 3.2),
         (Brew, 1.0), (Brew, 6.0), (Serve, 1.0), (Serve, 3.0), (Unbox, 1.0), (Unbox, 2.4), (Grumble, 1.0), (Pat, 1.0),
         (Stretch, 1.0), (Stretch, 3.0), (Stretch, 4.5),
+        (Stalk, 0.4), (Chew, 1.0), (Sulk, 1.0), (Sulk, 2.0), (Puzzled, 0.5), (Beg, 0.3), (Munch, 0.4), (Tickle, 0.3), (Tickle, 0.4),
+        (Hide, 0.1), (Hide, 4.0), (HighFive, 0.5), (Clap, 0.1), (Bow, 0.1), (Bow, 0.8),
     ] {
         cells.push((a, t, Costume::None, Accessory::None, matches!(a, Sit | Fish | Laptop)));
     }
@@ -180,6 +182,27 @@ fn home_rows(out: &mut Vec<[u8; 4]>, w: i32) -> i32 {
         f(&mut c);
         cells.push(c);
     };
+    {
+        use crate::art::play::{bubble, hand, star};
+        use crate::pet::play::{Food, Toy};
+        let mut p = Pet::new(0.0, 0.0, 3.0, 1);
+        p.play.tip = (30.0, 70.0);
+        for (toy, food, eaten) in [
+            (Toy::Feather, Food::Cookie, 0), (Toy::Laser, Food::Cookie, 0), (Toy::Soap, Food::Cookie, 0), (Toy::Baton, Food::Cookie, 0),
+            (Toy::Treat, Food::Cookie, 0), (Toy::Treat, Food::Cheese, 1), (Toy::Treat, Food::Apple, 2), (Toy::Treat, Food::Pizza, 0), (Toy::Treat, Food::Fish, 3), (Toy::Treat, Food::Fish, 0),
+        ] {
+            (p.play.toy, p.play.food, p.play.eaten) = (Some(toy), food, eaten);
+            p.play.trail = (0..12).map(|i| (i as f64 * 8.0 - 90.0, (i as f64).sin() * 30.0, 0.0)).collect();
+            cell(&|c| hand(c, &p, (0.0, 0.0)));
+        }
+        cell(&|c| bubble(c, 0.2));
+        cell(&|c| star(c, 0.4, true));
+        cell(&|c| star(c, 0.4, false));
+        // The score over a tall hat.
+        p.play.toy = None;
+        (p.costume, p.act, p.play.score) = (Costume::Wizard, Act::Hop, 128);
+        cell(&|c| art::draw(c, &p, &World::default()));
+    }
     for stage in 1..=HOUSE_DONE {
         let decor = if stage < HOUSE_DONE { [None; 3] } else { [Some(19), Some(17), Some(10)] };
         cell(&|c| yard::house(c, HouseLook { stage, decor, ..Default::default() }));

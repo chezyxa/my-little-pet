@@ -15,7 +15,7 @@ pub struct Chore {
     pub(super) pond: Option<Spot>,
     pub(super) lucky: Option<Spot>,
     /// When each place was last picked clean.
-    picked: [Option<f64>; 13],
+    picked: [Option<f64>; finds::SPOTS],
     /// Until when to avoid chores after a failure.
     pub(super) rest: f64,
 }
@@ -183,8 +183,9 @@ impl Pet {
 
     /// Something may turn up at the end of a scene; then the place rests for a while.
     pub(super) fn forage(&mut self, at: Spot) -> bool {
-        let rested = self.chore.picked[at as usize].is_none_or(|t| self.clock - t > 600.0);
-        let chance = if self.chore.lucky == Some(at) { 0.6 } else { 0.35 };
+        let rested = self.chore.picked[at as usize].is_none_or(|t| self.clock - t > if at == Spot::Games { 240.0 } else { 600.0 });
+        // Games take the user's own effort, so they pay better.
+        let chance = if self.chore.lucky == Some(at) { 0.6 } else { 0.35 } + if at == Spot::Games { 0.25 } else { 0.0 };
         if !rested || !self.rng.chance(chance) {
             return false;
         }
